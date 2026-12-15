@@ -4,9 +4,12 @@ cpp/sv2.cpp
 cpp/sv2.hpp
 cpp/sv2_scaffolding.hpp
 cpp/build
+go/sv2/sv2.go
+go/sv2/sv2.h
 __pycache__
 *.so
 *.dylib
+*.a
 *.egg-info
 dist
 python/build
