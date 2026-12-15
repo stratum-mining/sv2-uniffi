@@ -10,13 +10,13 @@ Pay special attention to `CONTRIBUTING.md` when crafting git commits.
 
 ## What this repository is
 
-Language bindings to the Stratum V2 Reference Implementation, generated with [UniFFI](https://mozilla.github.io/uniffi-rs/latest/): a Rust crate on the root of the repository wraps the crates published from [`stratum`](https://github.com/stratum-mining/stratum) and builds the `libsv2` library, and each supported language has its own directory (`python/`, `cpp/`) with generation scripts, tests and examples. C bindings live in [`sv2-ffi`](https://github.com/stratum-mining/sv2-ffi).
+Language bindings to the Stratum V2 Reference Implementation, generated with [UniFFI](https://mozilla.github.io/uniffi-rs/latest/): a Rust crate on the root of the repository wraps the crates published from [`stratum`](https://github.com/stratum-mining/stratum) and builds the `libsv2` library, and each supported language has its own directory (`python/`, `cpp/`, `go/`) with generation scripts, tests and examples. C bindings live in [`sv2-ffi`](https://github.com/stratum-mining/sv2-ffi).
 
 ## Bindings, not an implementation
 
 Every protocol decision is made by a `stratum` crate: the Noise handshake and the encrypted transport by `noise_sv2` and `codec_sv2`, message dispatch and encoding by `parsers_sv2` and the subprotocol message crates, channel state and share validation by `channels_sv2`. Code in this repository converts between UniFFI types and the crates' types, maps errors to UniFFI error enums and owns nothing else. Whenever a change would reimplement something a crate already does, or would make a protocol decision the crate does not, stop and say so: the fix belongs in `stratum`, and this repository follows it with the next release.
 
-The same goes for the language directories: behaviour that every language needs is exposed once from the Rust crate, not written again in Python and C++.
+The same goes for the language directories: behaviour that every language needs is exposed once from the Rust crate, not written again in Python, C++ and Go.
 
 ## Cross-repo development
 
@@ -24,9 +24,9 @@ This repository depends on the `stratum` crates as released on crates.io, never 
 
 ## The exported API
 
-The items under `src/` that carry a `uniffi` derive or `#[uniffi::export]` are the API of every supported language at once. A renamed record field, enum variant, method or error is a breaking change for Python and C++ programs, even when the wire format is untouched.
+The items under `src/` that carry a `uniffi` derive or `#[uniffi::export]` are the API of every supported language at once. A renamed record field, enum variant, method or error is a breaking change for Python, C++ and Go programs, even when the wire format is untouched.
 
-Whenever changing an exported item, update the tests and examples in both `python/` and `cpp/`. `cargo test` does not exercise the bindings: generate them and run the tests of each language, as described in `python/README.md` and `cpp/README.md`. A new Python test also has to be added to `python/tests/test_all.py`, which is what CI runs.
+Whenever changing an exported item, update the tests and examples in `python/`, `cpp/` and `go/`. `cargo test` does not exercise the bindings: generate them and run the tests of each language, as described in `python/README.md`, `cpp/README.md` and `go/README.md`. A new Python test also has to be added to `python/tests/test_all.py`, which is what CI runs.
 
 A message is exposed through a record, a variant of `Sv2Message`, and both conversions, `sv2_message_to_inner` and `inner_to_sv2_message`. Whenever adding or changing a message, keep the four in step.
 
@@ -34,7 +34,7 @@ A message is exposed through a record, a variant of `Sv2Message`, and both conve
 
 The bindings and the native libraries copied next to them are generated and ignored by git. Never edit them by hand nor commit them: change the Rust sources and generate them again.
 
-The generated code has to match the `uniffi` version the library was built with. `uniffi` is pinned to an exact version in `Cargo.toml`, and the C++ generator is pinned to a tag made for that version in `cpp/README.md` and `.github/workflows/cpp-bindings.yml`. Whenever bumping one, bump all of them together.
+The generated code has to match the `uniffi` version the library was built with. `uniffi` is pinned to an exact version in `Cargo.toml`, the C++ generator is pinned to a tag made for that version in `cpp/README.md` and `.github/workflows/cpp-bindings.yml`, and the Go generator to one in `go/README.md` and `.github/workflows/go-bindings.yml`. Whenever bumping one, bump all of them together.
 
 ## Errors and shared state at the boundary
 
@@ -48,7 +48,7 @@ A comment block above an item describes the item that follows it, so inserting a
 
 ## Bug patching
 
-Whenever patching bugs, always keep me informed about potential side-effect implications on non-trivial aspects of the project functionality (e.g.: concurrent use of exported objects, behaviour of Python and C++ programs already written against the API, new bugs or vulnerabilities).
+Whenever patching bugs, always keep me informed about potential side-effect implications on non-trivial aspects of the project functionality (e.g.: concurrent use of exported objects, behaviour of Python, C++ and Go programs already written against the API, new bugs or vulnerabilities).
 
 Whenever writing documentation around bug fixes, always write the comment assuming the reader is simply trying to understand the code as is, not the past history of bugs that existed on that code.
 
