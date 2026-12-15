@@ -7,7 +7,7 @@ The bindings are generated with [`uniffi-bindgen-cpp`](https://github.com/NordSe
 ## Install generator
 
 ```shell
-cargo install uniffi-bindgen-cpp --git https://github.com/NordSecurity/uniffi-bindgen-cpp --tag v0.8.1+v0.29.4
+cargo install --locked uniffi-bindgen-cpp --git https://github.com/NordSecurity/uniffi-bindgen-cpp --tag v0.8.1+v0.29.4
 ```
 
 ## Build locally

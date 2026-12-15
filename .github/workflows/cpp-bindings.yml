@@ -27,7 +27,7 @@ jobs:
 
       - name: Install C++ bindings generator
         run: |
-          cargo install uniffi-bindgen-cpp --git https://github.com/NordSecurity/uniffi-bindgen-cpp --tag "$UNIFFI_BINDGEN_CPP_VERSION"
+          cargo install --locked uniffi-bindgen-cpp --git https://github.com/NordSecurity/uniffi-bindgen-cpp --tag "$UNIFFI_BINDGEN_CPP_VERSION"
 
       - name: Generate C++ bindings
         working-directory: cpp
