@@ -35,8 +35,6 @@ impl Sv2Encoder {
         message: Sv2Message,
         codec_state: Arc<Sv2CodecState>,
     ) -> Result<Vec<u8>, Sv2CodecError> {
-        let mut inner_encoder = self.inner.lock().map_err(|_| Sv2CodecError::LockError)?;
-
         let inner_message = sv2_message_to_inner(message)
             .map_err(|error| Sv2CodecError::Sv2MessagesError { error })?;
 
@@ -45,26 +43,15 @@ impl Sv2Encoder {
             .map_err(|_| Sv2CodecError::FailedToConvertMessageToFrame)
             .map(|sv2_frame: StandardSv2Frame<InnerAnyMessage<'static>>| sv2_frame.into())?;
 
-        let mut inner_state = {
-            let state_guard = codec_state
-                .inner
-                .lock()
-                .map_err(|_| Sv2CodecError::LockError)?;
-            state_guard.clone()
-        };
+        let mut inner_encoder = self.inner.lock().map_err(|_| Sv2CodecError::LockError)?;
+        let mut state_guard = codec_state
+            .inner
+            .lock()
+            .map_err(|_| Sv2CodecError::LockError)?;
 
         let frame = inner_encoder
-            .encode(message_frame, &mut inner_state)
+            .encode(message_frame, &mut state_guard)
             .map_err(|_| Sv2CodecError::FailedToConvertMessageToFrame)?;
-
-        // Update the original state with changes
-        {
-            let mut state_guard = codec_state
-                .inner
-                .lock()
-                .map_err(|_| Sv2CodecError::LockError)?;
-            *state_guard = inner_state;
-        }
 
         let bytes: &[u8] = frame.as_ref();
         Ok(bytes.to_vec())

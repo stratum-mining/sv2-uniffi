@@ -59,11 +59,6 @@ impl Sv2Decoder {
             .lock()
             .map_err(|_| Sv2CodecError::LockError)?;
 
-        let mut inner_state = {
-            let state_guard = state.inner.lock().map_err(|_| Sv2CodecError::LockError)?;
-            state_guard.clone()
-        };
-
         // Write the data to the decoder buffer
         if !data.is_empty() {
             let decoder_buf = inner_decoder.writable();
@@ -76,8 +71,14 @@ impl Sv2Decoder {
             decoder_buf.copy_from_slice(&data);
         }
 
-        // Try to decode the frame
-        match inner_decoder.next_frame(&mut inner_state) {
+        // Hold the shared Noise session lock across `next_frame` so concurrent
+        // encode and decode operations cannot overwrite each other's nonce state.
+        let decode_result = {
+            let mut state_guard = state.inner.lock().map_err(|_| Sv2CodecError::LockError)?;
+            inner_decoder.next_frame(&mut state_guard)
+        };
+
+        match decode_result {
             Ok(decoded_frame) => {
                 // Successfully decoded - convert to StandardSv2Frame
                 let mut sv2_frame: StandardSv2Frame<InnerAnyMessage<'static>> = decoded_frame
@@ -95,26 +96,12 @@ impl Sv2Decoder {
                         .map_err(|_| Sv2CodecError::FailedToDecodeFrame)?;
                 let sv2_message: InnerAnyMessage<'static> = sv2_message.into_static();
 
-                // Update the original state with changes
-                {
-                    let mut state_guard =
-                        state.inner.lock().map_err(|_| Sv2CodecError::LockError)?;
-                    *state_guard = inner_state;
-                }
-
                 // After successful decode, reset to initial state for next frame
                 *buffer_size = 0;
 
                 Ok(inner_to_sv2_message(&sv2_message))
             }
             Err(codec_sv2::Error::MissingBytes(bytes_needed)) => {
-                // Update the original state with changes
-                {
-                    let mut state_guard =
-                        state.inner.lock().map_err(|_| Sv2CodecError::LockError)?;
-                    *state_guard = inner_state;
-                }
-
                 // Update the buffer size for next read
                 *buffer_size = bytes_needed as u32;
 

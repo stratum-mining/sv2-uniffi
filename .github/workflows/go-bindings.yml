@@ -1,0 +1,55 @@
+name: Go bindings
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  UNIFFI_BINDGEN_GO_VERSION: v0.5.0+v0.29.5
+
+jobs:
+  go-bindings:
+    name: Go bindings
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@1.85
+
+      - name: Install Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+          cache: false
+
+      - name: Install Go bindings generator
+        run: |
+          cargo install --locked uniffi-bindgen-go --git https://github.com/NordSecurity/uniffi-bindgen-go --tag "$UNIFFI_BINDGEN_GO_VERSION"
+
+      - name: Generate Go bindings
+        working-directory: go
+        run: bash scripts/generate-linux.sh
+
+      - name: Run go vet
+        working-directory: go
+        # UniFFI 0.29 passes object handles as pointers, so the generated code
+        # converts an integer read from a buffer into an unsafe.Pointer in the
+        # Read method of every object converter. Those pointers are Rust Arc
+        # addresses outside the Go heap, which the unsafeptr analyzer cannot
+        # tell apart from misuse. Every other analyzer stays on.
+        run: go vet -unsafeptr=false ./...
+
+      - name: Build and run Go tests
+        working-directory: go
+        run: |
+          go build ./...
+          GOEXPERIMENT=cgocheck2 go test -race -v ./...

@@ -14,6 +14,7 @@ Each supported language has its own directory.
 
 - Python
 - C++
+- Go
 
 ## Minimum Supported Rust Version (MSRV)
 
