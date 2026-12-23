@@ -51,6 +51,65 @@ impl Sv2ExtranonceAllocator {
         })
     }
 
+    /// Creates an allocator below an upstream, for a proxy that subdivides the extranonce space
+    /// left by the prefix it was assigned (in `OpenExtendedMiningChannel.Success` or
+    /// `SetExtranoncePrefix`): its prefixes start with `upstream_prefix_bytes`, then
+    /// `local_prefix_bytes`. The other arguments are those of `new`.
+    #[uniffi::constructor]
+    pub fn from_upstream_prefix(
+        upstream_prefix_bytes: Vec<u8>,
+        local_prefix_bytes: Vec<u8>,
+        total_extranonce_len: u32,
+        max_channels: u32,
+        random_len: u8,
+        seed: Vec<u8>,
+    ) -> Result<Self, Sv2ExtranonceAllocatorError> {
+        let seed: [u8; 16] = seed
+            .try_into()
+            .map_err(|_| Sv2ExtranonceAllocatorError::InvalidSeed)?;
+        let total_extranonce_len = total_extranonce_len
+            .try_into()
+            .map_err(|_| Sv2ExtranonceAllocatorError::ExceedsMaxLength)?;
+        let inner = ExtranonceAllocator::from_upstream_prefix(
+            upstream_prefix_bytes,
+            local_prefix_bytes,
+            total_extranonce_len,
+            max_channels,
+            random_len,
+            seed,
+        )?;
+        Ok(Self {
+            inner: Mutex::new(inner),
+        })
+    }
+
+    /// The bytes assigned by the upstream, which every prefix starts with.
+    pub fn upstream_prefix(&self) -> Result<Vec<u8>, Sv2ExtranonceAllocatorError> {
+        let inner = self
+            .inner
+            .lock()
+            .map_err(|_| Sv2ExtranonceAllocatorError::LockError)?;
+        Ok(inner.upstream_prefix().to_vec())
+    }
+
+    /// Returns the length of the upstream prefix, 0 without one.
+    pub fn upstream_prefix_len(&self) -> Result<u32, Sv2ExtranonceAllocatorError> {
+        let inner = self
+            .inner
+            .lock()
+            .map_err(|_| Sv2ExtranonceAllocatorError::LockError)?;
+        Ok(inner.upstream_prefix_len() as u32)
+    }
+
+    /// The static bytes given to the constructor, without the index that follows them.
+    pub fn local_prefix(&self) -> Result<Vec<u8>, Sv2ExtranonceAllocatorError> {
+        let inner = self
+            .inner
+            .lock()
+            .map_err(|_| Sv2ExtranonceAllocatorError::LockError)?;
+        Ok(inner.local_prefix().to_vec())
+    }
+
     /// Allocates the prefix of a standard channel, which spans the whole extranonce. Fails with
     /// `CapacityExhausted` when every index is held by an open channel or still reserved by a
     /// closed one, see `set_prev_hash`.
@@ -106,6 +165,46 @@ impl Sv2ExtranonceAllocator {
             .lock()
             .map_err(|_| Sv2ExtranonceAllocatorError::LockError)?
             .set_prev_hash(prev_hash.into());
+        Ok(())
+    }
+
+    /// The number of closed channels whose prefix is still reserved: the ones `set_prev_hash`
+    /// has not released yet. With `allocated_count`, they add up to what counts against
+    /// `max_channels`.
+    pub fn reserved_count(&self) -> Result<u32, Sv2ExtranonceAllocatorError> {
+        let inner = self
+            .inner
+            .lock()
+            .map_err(|_| Sv2ExtranonceAllocatorError::LockError)?;
+        Ok(inner.reserved_count())
+    }
+
+    /// The random bytes each prefix of this allocator carries, as given to the constructor.
+    pub fn random_len(&self) -> Result<u8, Sv2ExtranonceAllocatorError> {
+        let inner = self
+            .inner
+            .lock()
+            .map_err(|_| Sv2ExtranonceAllocatorError::LockError)?;
+        Ok(inner.random_len())
+    }
+
+    /// Sets the bytes assigned by the upstream, for handling `SetExtranoncePrefix` on a channel
+    /// whose extranonce space is subdivided for downstream channels. The local layout and the
+    /// rollable size are kept, so `total_extranonce_len` grows or shrinks with the upstream
+    /// prefix. The allocator is left unchanged if the full extranonce would exceed 32 bytes.
+    ///
+    /// Prefixes already allocated are not modified. The application coordinates the whole transition:
+    /// validate the new layout for the allocator and every live channel before changing any of
+    /// them, then update the allocator, the channels and the group channel size where there is
+    /// one, and only then send `SetExtranoncePrefix` downstream.
+    pub fn set_upstream_prefix(
+        &self,
+        upstream_prefix_bytes: Vec<u8>,
+    ) -> Result<(), Sv2ExtranonceAllocatorError> {
+        self.inner
+            .lock()
+            .map_err(|_| Sv2ExtranonceAllocatorError::LockError)?
+            .set_upstream_prefix(upstream_prefix_bytes)?;
         Ok(())
     }
 

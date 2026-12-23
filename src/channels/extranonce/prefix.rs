@@ -54,6 +54,18 @@ impl Sv2ExtranoncePrefix {
         Ok(prefix.len() as u32)
     }
 
+    /// The length of the bytes at the start of the prefix that an upstream assigned.
+    pub fn upstream_prefix_len(&self) -> Result<u32, Sv2ExtranonceAllocatorError> {
+        let inner = self
+            .inner
+            .lock()
+            .map_err(|_| Sv2ExtranonceAllocatorError::LockError)?;
+        let prefix = inner
+            .as_ref()
+            .ok_or(Sv2ExtranonceAllocatorError::PrefixAlreadyConsumed)?;
+        Ok(prefix.upstream_prefix_len() as u32)
+    }
+
     pub fn is_empty(&self) -> Result<bool, Sv2ExtranonceAllocatorError> {
         let inner = self
             .inner
