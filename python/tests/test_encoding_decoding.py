@@ -93,6 +93,54 @@ def test_encoding_decoding(initiator, responder, message):
                 print(f"✗ Failed to decode after {max_iterations} iterations")
                 return False
 
+            # A frame fed a few bytes at a time, as reads that return fewer bytes than asked for
+            def check(condition, what):
+                if not condition:
+                    raise Exception(what)
+
+            def expect(error, call, what):
+                try:
+                    call()
+                except error as e:
+                    return e
+                raise Exception(f"{what}: expected {error.__name__}")
+
+            frame = encoder.encode(message, initiator)
+            header = decoder.buffer_size()
+            check(4 < header < len(frame), "the decoder does not ask for an encrypted header")
+            e = expect(
+                Sv2CodecError.InvalidDataSize,
+                lambda: decoder.try_decode(frame[:header + 1], responder),
+                "data longer than asked for",
+            )
+            check(
+                e.expected == header and e.actual == header + 1,
+                "the refusal of data longer than asked for does not carry the sizes",
+            )
+            check(decoder.buffer_size() == header, "the decoder took data longer than asked for")
+            expect(Sv2CodecError.MissingBytes, lambda: decoder.try_decode(bytes(), responder), "no data")
+            expect(Sv2CodecError.MissingBytes, lambda: decoder.try_decode(frame[:1], responder), "first byte of a header")
+            check(decoder.buffer_size() == header - 1, "the decoder does not ask for the rest of the header after 1 byte")
+            expect(Sv2CodecError.MissingBytes, lambda: decoder.try_decode(frame[1:4], responder), "three more bytes of a header")
+            check(decoder.buffer_size() == header - 4, "the decoder does not ask for the rest of the header after 4 bytes")
+            offset = 4
+            in_pieces = None
+            while in_pieces is None:
+                size = min(decoder.buffer_size(), 5)
+                check(0 < size <= len(frame) - offset, "the decoder asked for more than the frame")
+                chunk = frame[offset:offset + size]
+                offset += size
+                try:
+                    in_pieces = decoder.try_decode(chunk, responder)
+                except Sv2CodecError.MissingBytes:
+                    pass
+            check(offset == len(frame), "the decoder left bytes of the frame fed in pieces")
+            check(
+                in_pieces.is_SETUP_CONNECTION() and in_pieces.message == decoded_message.message,
+                "a message fed in pieces did not round trip",
+            )
+            check(decoder.buffer_size() == header, "the decoder does not ask for the next header after pieces")
+
             # Verify the decoded message matches what we encoded
             if decoded_message.is_SETUP_CONNECTION():
                 setup_connection = decoded_message.message

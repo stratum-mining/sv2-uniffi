@@ -1,5 +1,6 @@
 #include <chrono>
 #include <cstdint>
+#include <limits>
 #include <vector>
 
 #include "test_utils.hpp"
@@ -20,6 +21,26 @@ Handshake handshake(
     auto responder = sv2::Sv2CodecState::new_responder(static_priv_key, certificate);
     auto accepted = initiator->step_2(responder->step_1(initiator->step_0()));
     return Handshake{initiator, accepted};
+}
+
+// A handshake whose initiator checks the certificate at `now`: both sides and the certificate
+// the initiator accepted.
+struct HandshakeAt {
+    std::shared_ptr<sv2::Sv2CodecState> initiator;
+    std::shared_ptr<sv2::Sv2CodecState> responder;
+    sv2::Sv2Certificate accepted;
+};
+
+HandshakeAt handshake_at(
+    const std::vector<uint8_t> &authority_pub_key,
+    const std::vector<uint8_t> &static_priv_key,
+    const std::vector<uint8_t> &certificate,
+    uint32_t now
+) {
+    auto initiator = sv2::Sv2CodecState::new_initiator(authority_pub_key);
+    auto responder = sv2::Sv2CodecState::new_responder(static_priv_key, certificate);
+    auto accepted = initiator->step_2_with_now(responder->step_1(initiator->step_0()), now);
+    return HandshakeAt{initiator, responder, accepted};
 }
 
 template <typename Error, typename Call>
@@ -171,6 +192,80 @@ int main() {
                 );
             },
             "sv2_certificate_sign accepted a short authority key"
+        );
+
+        // The handshake messages are as long as the constants say.
+        const auto constants = sv2::sv2_codec_constants();
+        {
+            auto initiator = sv2::Sv2CodecState::new_initiator(authority_pub_key);
+            auto responder = sv2::Sv2CodecState::new_responder(static_priv_key, certificate);
+            const auto step_0 = initiator->step_0();
+            require(
+                constants.responder_expected_message_size == step_0.size(),
+                "the message of step_0 is not as long as a responder expects"
+            );
+            const auto step_1 = responder->step_1(step_0);
+            require(
+                constants.initiator_sent_expected_message_size == step_1.size(),
+                "the message of step_1 is not as long as an initiator expects"
+            );
+        }
+
+        // An initiator given the time checks the certificate at that time.
+        const auto at = handshake_at(authority_pub_key, static_priv_key, expired, now - 5400);
+        require(
+            at.initiator->handshake_complete(),
+            "handshake at a time inside the window of the certificate did not complete"
+        );
+        require(
+            at.accepted.certificate == expired,
+            "the certificate accepted at a given time is not the one the responder presented"
+        );
+        expect_refused_certificate<sv2::sv2_certificate_error::Expired>(
+            [&] { handshake_at(authority_pub_key, static_priv_key, certificate, now + 7200); },
+            "initiator accepted a certificate that is expired at the time given"
+        );
+        expect_refused_certificate<sv2::sv2_certificate_error::NotYetValid>(
+            [&] { handshake_at(authority_pub_key, static_priv_key, certificate, now - 3600); },
+            "initiator accepted a certificate that is not valid yet at the time given"
+        );
+
+        // An encoder and a decoder of a given capacity work as the default ones do.
+        const auto success = make_setup_connection_success_message(2, 0);
+        for (const uint64_t capacity : {uint64_t{0}, uint64_t{16}, uint64_t{1} << 20}) {
+            auto encoder = sv2::Sv2Encoder::with_capacity(capacity);
+            auto decoder = sv2::Sv2Decoder::with_capacity(capacity);
+            const auto frame = encoder->encode(success, at.initiator);
+            std::size_t offset = 0;
+            while (true) {
+                const std::size_t size = decoder->buffer_size();
+                require(offset + size <= frame.size(), "the decoder asked for more than the frame");
+                const std::vector<uint8_t> chunk(
+                    frame.begin() + static_cast<std::ptrdiff_t>(offset),
+                    frame.begin() + static_cast<std::ptrdiff_t>(offset + size)
+                );
+                offset += size;
+                try {
+                    const auto decoded = decoder->try_decode(chunk, at.responder);
+                    require(
+                        offset == frame.size() &&
+                            is_variant<sv2::Sv2Message::kSetupConnectionSuccess>(decoded) &&
+                            get_setup_connection_success(decoded).used_version == 2,
+                        "an encoder and a decoder of a given capacity did not round trip a message"
+                    );
+                    break;
+                } catch (const sv2::sv2_codec_error::MissingBytes &) {
+                    continue;
+                }
+            }
+        }
+        expect_error<sv2::sv2_codec_error::InvalidCapacity>(
+            [&] { (void)sv2::Sv2Encoder::with_capacity(std::numeric_limits<uint64_t>::max()); },
+            "Sv2Encoder::with_capacity accepted a capacity no allocation can have"
+        );
+        expect_error<sv2::sv2_codec_error::InvalidCapacity>(
+            [&] { (void)sv2::Sv2Decoder::with_capacity(std::numeric_limits<uint64_t>::max()); },
+            "Sv2Decoder::with_capacity accepted a capacity no allocation can have"
         );
     });
 }

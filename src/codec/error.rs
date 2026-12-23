@@ -1,6 +1,6 @@
 use crate::codec::certificate::Sv2CertificateError;
 use crate::messages::error::Sv2MessageError;
-use std::fmt::Display;
+use std::{convert::TryFrom, fmt::Display};
 
 #[derive(Debug, uniffi::Error)]
 pub enum Sv2CodecError {
@@ -46,6 +46,17 @@ pub enum Sv2CodecError {
         expected: u32,
         actual: u32,
     },
+    /// The capacity given to a `with_capacity` constructor is more bytes than one allocation
+    /// can be on this machine (`isize::MAX`): nothing was created.
+    InvalidCapacity,
+}
+
+/// The capacity of a buffer as the crate takes it. Above `isize::MAX` no allocation exists
+/// and Rust panics rather than try.
+pub(crate) fn buffer_capacity(capacity: u64) -> Result<usize, Sv2CodecError> {
+    isize::try_from(capacity)
+        .map(|capacity| capacity.unsigned_abs())
+        .map_err(|_| Sv2CodecError::InvalidCapacity)
 }
 
 impl Display for Sv2CodecError {

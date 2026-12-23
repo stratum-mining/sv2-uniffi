@@ -138,26 +138,56 @@ impl Sv2CodecState {
     /// On success the session is in transport mode, and the certificate that was accepted is
     /// returned, to log or to tell when it runs out.
     pub fn step_2(&self, responder_frame: Vec<u8>) -> Result<Sv2Certificate, Sv2CodecError> {
+        self.step_2_at(responder_frame, None)
+    }
+
+    /// `step_2` given the current time, `now`, in seconds since the Unix epoch, for a caller
+    /// that has another source of time than the system clock: the certificate is verified at
+    /// `now`, and everything else is as `step_2` has it.
+    pub fn step_2_with_now(
+        &self,
+        responder_frame: Vec<u8>,
+        now: u32,
+    ) -> Result<Sv2Certificate, Sv2CodecError> {
+        self.step_2_at(responder_frame, Some(now))
+    }
+
+    pub fn handshake_complete(&self) -> Result<bool, Sv2CodecError> {
+        let state = self.inner.lock().map_err(|_| Sv2CodecError::LockError)?;
+        Ok(matches!(*state, InnerCodecState::Transport { .. }))
+    }
+}
+
+impl Sv2CodecState {
+    /// Step 2 of the handshake, at the system time or at `now`.
+    fn step_2_at(
+        &self,
+        responder_frame: Vec<u8>,
+        now: Option<u32>,
+    ) -> Result<Sv2Certificate, Sv2CodecError> {
         let responder_frame: [u8; INITIATOR_EXPECTED_HANDSHAKE_MESSAGE_SIZE] = responder_frame
             .try_into()
             .map_err(|_| Sv2CodecError::BadResponderFrame)?;
         let mut state = self.inner.lock().map_err(|_| Sv2CodecError::LockError)?;
         match mem::replace(&mut *state, InnerCodecState::Closed) {
             InnerCodecState::InitiatorSent(handshake) => {
-                let (transport, certificate) =
-                    handshake.step_2(responder_frame).map_err(|e| match e {
-                        codec_sv2::Error::NoiseSv2Error(noise_sv2::Error::InvalidCertificate {
+                let stepped = match now {
+                    Some(now) => handshake.step_2_with_now(responder_frame, now),
+                    None => handshake.step_2(responder_frame),
+                };
+                let (transport, certificate) = stepped.map_err(|e| match e {
+                    codec_sv2::Error::NoiseSv2Error(noise_sv2::Error::InvalidCertificate {
+                        signature_noise_message,
+                        reason,
+                    }) => Sv2CodecError::InvalidCertificate {
+                        certificate: <[u8; noise_sv2::SIGNATURE_NOISE_MESSAGE_SIZE]>::from(
                             signature_noise_message,
-                            reason,
-                        }) => Sv2CodecError::InvalidCertificate {
-                            certificate: <[u8; noise_sv2::SIGNATURE_NOISE_MESSAGE_SIZE]>::from(
-                                signature_noise_message,
-                            )
-                            .to_vec(),
-                            error: reason.into(),
-                        },
-                        _ => Sv2CodecError::FailedHandshakeStep2,
-                    })?;
+                        )
+                        .to_vec(),
+                        error: reason.into(),
+                    },
+                    _ => Sv2CodecError::FailedHandshakeStep2,
+                })?;
                 *state = InnerCodecState::transport(transport);
                 Ok(certificate.into())
             }
@@ -166,11 +196,6 @@ impl Sv2CodecState {
                 Err(Sv2CodecError::FailedHandshakeStep2)
             }
         }
-    }
-
-    pub fn handshake_complete(&self) -> Result<bool, Sv2CodecError> {
-        let state = self.inner.lock().map_err(|_| Sv2CodecError::LockError)?;
-        Ok(matches!(*state, InnerCodecState::Transport { .. }))
     }
 }
 

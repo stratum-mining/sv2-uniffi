@@ -385,3 +385,50 @@ pub fn sv2_job_declaration_constants() -> JobDeclarationConstants {
             job_declaration_sv2::ERROR_CODE_DECLARE_MINING_JOB_INVALID_JOB.to_string(),
     }
 }
+
+/// The public constants of `extensions_sv2`, under the names the crate gives them, in lower
+/// case.
+///
+/// The `CHANNEL_BIT_*` constants are left out: the channel_msg bit of a message type is set
+/// and checked by the encoders and decoders.
+///
+/// The record is not named `Sv2ExtensionsConstants`: the Go generator gives a record and a
+/// function the same namespace, and `sv2_extensions_constants` is `Sv2ExtensionsConstants`
+/// there.
+#[derive(uniffi::Record)]
+pub struct ExtensionsConstants {
+    /// The extension type of Extensions Negotiation: of the frame header of the
+    /// `RequestExtensions` messages.
+    pub extension_type_extensions_negotiation: u16,
+    /// The extension type of Worker-Specific Hashrate Tracking, as the lists of the
+    /// `RequestExtensions` messages name it.
+    pub extension_type_worker_hashrate_tracking: u16,
+    /// The message type of a frame header.
+    pub message_type_request_extensions: u8,
+    /// The message type of a frame header.
+    pub message_type_request_extensions_success: u8,
+    /// The message type of a frame header.
+    pub message_type_request_extensions_error: u8,
+    /// The TLV field type of the user identity within Worker-Specific Hashrate Tracking.
+    pub tlv_field_type_user_identity: u8,
+    /// The maximum length of a user identity in bytes, see `Sv2UserIdentity`.
+    pub max_user_identity_length: u64,
+}
+
+/// Returns the public constants of `extensions_sv2`.
+#[uniffi::export]
+pub fn sv2_extensions_constants() -> ExtensionsConstants {
+    ExtensionsConstants {
+        extension_type_extensions_negotiation:
+            extensions_sv2::EXTENSION_TYPE_EXTENSIONS_NEGOTIATION,
+        extension_type_worker_hashrate_tracking:
+            extensions_sv2::EXTENSION_TYPE_WORKER_HASHRATE_TRACKING,
+        message_type_request_extensions: extensions_sv2::MESSAGE_TYPE_REQUEST_EXTENSIONS,
+        message_type_request_extensions_success:
+            extensions_sv2::MESSAGE_TYPE_REQUEST_EXTENSIONS_SUCCESS,
+        message_type_request_extensions_error:
+            extensions_sv2::MESSAGE_TYPE_REQUEST_EXTENSIONS_ERROR,
+        tlv_field_type_user_identity: extensions_sv2::TLV_FIELD_TYPE_USER_IDENTITY,
+        max_user_identity_length: extensions_sv2::MAX_USER_IDENTITY_LENGTH as u64,
+    }
+}

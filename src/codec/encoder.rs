@@ -8,7 +8,7 @@ use std::{
 
 use crate::{
     codec::{
-        error::Sv2CodecError,
+        error::{buffer_capacity, Sv2CodecError},
         state::{InnerCodecState, Sv2CodecState},
     },
     messages::{sv2_message_to_inner, Sv2Message},
@@ -26,6 +26,20 @@ impl Sv2Encoder {
         Self {
             inner: Mutex::new(InnerNoiseEncoder::new()),
         }
+    }
+
+    /// Creates a new encoder like `new`, with its buffer holding `capacity` bytes.
+    ///
+    /// That memory is preallocated: a frame that does not fit spills onto the heap.
+    ///
+    /// The memory is allocated here, zeroed, whatever `capacity` is, and the process aborts
+    /// when the system cannot give it: a `capacity` that comes from outside the program is
+    /// the caller's to bound. `InvalidCapacity` is only a `capacity` no allocation can have.
+    #[uniffi::constructor]
+    pub fn with_capacity(capacity: u64) -> Result<Self, Sv2CodecError> {
+        Ok(Self {
+            inner: Mutex::new(InnerNoiseEncoder::with_capacity(buffer_capacity(capacity)?)),
+        })
     }
 
     /// encodes a Sv2 message into a frame.

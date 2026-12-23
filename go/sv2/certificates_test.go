@@ -3,6 +3,7 @@ package sv2_test
 import (
 	"bytes"
 	"errors"
+	"math"
 	"testing"
 	"time"
 
@@ -40,6 +41,30 @@ func handshakeWithCertificate(t *testing.T, authorityPubKey, staticPrivKey, cert
 		t.Fatalf("HandshakeComplete() = (%v, %v), want (true, nil)", done, err)
 	}
 	return accepted, nil
+}
+
+// handshakeAt runs a handshake whose initiator checks the certificate at `now`: both sides
+// and the certificate the initiator accepted. The caller destroys the two sides.
+func handshakeAt(t *testing.T, authorityPubKey, staticPrivKey, certificate []byte, now uint32) (*sv2.Sv2CodecState, *sv2.Sv2CodecState, sv2.Sv2Certificate, error) {
+	t.Helper()
+	initiator, err := sv2.Sv2CodecStateNewInitiator(authorityPubKey)
+	if err != nil {
+		t.Fatalf("Sv2CodecStateNewInitiator failed: %v", err)
+	}
+	responder, err := sv2.Sv2CodecStateNewResponder(staticPrivKey, certificate)
+	if err != nil {
+		t.Fatalf("Sv2CodecStateNewResponder failed: %v", err)
+	}
+	step0, err := initiator.Step0()
+	if err != nil {
+		t.Fatalf("Step0 failed: %v", err)
+	}
+	step1, err := responder.Step1(step0)
+	if err != nil {
+		t.Fatalf("Step1 failed: %v", err)
+	}
+	accepted, err := initiator.Step2WithNow(step1, now)
+	return initiator, responder, accepted, err
 }
 
 func TestCertificates(t *testing.T) {
@@ -157,5 +182,84 @@ func TestCertificates(t *testing.T) {
 	}
 	if _, err := sv2.Sv2CertificateSign([]byte("short"), staticPubKey, now, now+1); !errors.Is(err, sv2.ErrSv2CertificateErrorBadKey) {
 		t.Fatalf("expected BadKey for a short authority key, got %v", err)
+	}
+
+	// The handshake messages are as long as the constants say.
+	constants := sv2.Sv2CodecConstants()
+	sizeInitiator, err := sv2.Sv2CodecStateNewInitiator(authorityPubKey)
+	if err != nil {
+		t.Fatalf("Sv2CodecStateNewInitiator failed: %v", err)
+	}
+	defer sizeInitiator.Destroy()
+	sizeResponder, err := sv2.Sv2CodecStateNewResponder(staticPrivKey, certificate)
+	if err != nil {
+		t.Fatalf("Sv2CodecStateNewResponder failed: %v", err)
+	}
+	defer sizeResponder.Destroy()
+	step0, err := sizeInitiator.Step0()
+	if err != nil || constants.ResponderExpectedMessageSize != uint64(len(step0)) {
+		t.Fatalf("the message of step_0 is not as long as a responder expects: %d bytes, %v", len(step0), err)
+	}
+	step1, err := sizeResponder.Step1(step0)
+	if err != nil || constants.InitiatorSentExpectedMessageSize != uint64(len(step1)) {
+		t.Fatalf("the message of step_1 is not as long as an initiator expects: %d bytes, %v", len(step1), err)
+	}
+
+	// An initiator given the time checks the certificate at that time.
+	initiator, responder, accepted, err := handshakeAt(t, authorityPubKey, staticPrivKey, expired, now-5400)
+	defer initiator.Destroy()
+	defer responder.Destroy()
+	if err != nil {
+		t.Fatalf("handshake at a time inside the window of the certificate did not complete: %v", err)
+	}
+	if done, err := initiator.HandshakeComplete(); err != nil || !done {
+		t.Fatalf("handshake at a time inside the window of the certificate did not complete: (%v, %v)", done, err)
+	}
+	if !bytes.Equal(accepted.Certificate, expired) {
+		t.Fatalf("the certificate accepted at a given time is not the one the responder presented")
+	}
+	for _, refusal := range []struct {
+		at     uint32
+		reason error
+	}{
+		{now + 7200, sv2.ErrSv2CertificateErrorExpired},
+		{now - 3600, sv2.ErrSv2CertificateErrorNotYetValid},
+	} {
+		refusedInitiator, refusedResponder, _, err := handshakeAt(t, authorityPubKey, staticPrivKey, certificate, refusal.at)
+		refusedInitiator.Destroy()
+		refusedResponder.Destroy()
+		refused = nil
+		if !errors.As(err, &refused) || !errors.Is(refused.Error_, refusal.reason) {
+			t.Fatalf("expected InvalidCertificate(%v) at the time given, got %v", refusal.reason, err)
+		}
+	}
+
+	// An encoder and a decoder of a given capacity work as the default ones do.
+	success := makeSetupConnectionSuccessMessage(2, 0)
+	for _, capacity := range []uint64{0, 16, 1 << 20} {
+		encoder, err := sv2.Sv2EncoderWithCapacity(capacity)
+		if err != nil {
+			t.Fatalf("Sv2EncoderWithCapacity(%d) failed: %v", capacity, err)
+		}
+		defer encoder.Destroy()
+		decoder, err := sv2.Sv2DecoderWithCapacity(capacity)
+		if err != nil {
+			t.Fatalf("Sv2DecoderWithCapacity(%d) failed: %v", capacity, err)
+		}
+		defer decoder.Destroy()
+		frame, err := encoder.Encode(success, initiator)
+		if err != nil {
+			t.Fatalf("Encode failed: %v", err)
+		}
+		decoded, isSuccess := decodeFromStreamWithDecoder(t, decoder, frame, responder).(sv2.Sv2MessageSetupConnectionSuccess)
+		if !isSuccess || decoded.Message.UsedVersion != 2 {
+			t.Fatalf("an encoder and a decoder of a given capacity did not round trip a message")
+		}
+	}
+	if _, err := sv2.Sv2EncoderWithCapacity(math.MaxUint64); !errors.Is(err, sv2.ErrSv2CodecErrorInvalidCapacity) {
+		t.Fatalf("expected InvalidCapacity for a capacity no allocation can have, got %v", err)
+	}
+	if _, err := sv2.Sv2DecoderWithCapacity(math.MaxUint64); !errors.Is(err, sv2.ErrSv2CodecErrorInvalidCapacity) {
+		t.Fatalf("expected InvalidCapacity for a capacity no allocation can have, got %v", err)
 	}
 }
