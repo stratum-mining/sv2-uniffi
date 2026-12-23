@@ -44,7 +44,7 @@ impl Sv2StandardJob {
         )));
         let job_message = match job_message {
             Sv2Message::NewMiningJob { message: job } => job,
-            _ => return Err(Sv2StandardJobError::MessageIsNotNewMiningJob),
+            _ => return Err(Sv2StandardJobError::MessageConversionMismatch),
         };
         Ok(job_message)
     }
@@ -55,7 +55,7 @@ impl Sv2StandardJob {
             .lock()
             .map_err(|_| Sv2StandardJobError::LockError)?;
         Sv2JobOrigin::from_inner(inner.get_origin())
-            .ok_or(Sv2StandardJobError::MessageIsNotNewTemplate)
+            .ok_or(Sv2StandardJobError::MessageConversionMismatch)
     }
 
     /// The `ntime_start` of the job, unset while it is a future job.

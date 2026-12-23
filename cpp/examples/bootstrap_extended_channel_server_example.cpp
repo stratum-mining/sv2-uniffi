@@ -236,24 +236,35 @@ std::vector<sv2::Sv2Message> bootstrap_extended_channel_server(
             mining_server.pool_tag_string,
             std::nullopt
         );
-    } catch (const sv2::sv2_server_extended_channel_error::InvalidNominalHashrate &) {
+    } catch (const sv2::sv2_server_extended_channel_error::OpenChannelInvalidNominalHashrate &e) {
         return {
             sv2::Sv2Message(
                 sv2::Sv2Message::kOpenMiningChannelError{
                     .message = sv2::OpenMiningChannelError{
                         .request_id = open_extended_mining_channel_message.request_id,
-                        .error_code = "invalid-nominal-hashrate",
+                        .error_code = e.error_code,
                     },
                 }
             ),
         };
-    } catch (const sv2::sv2_server_extended_channel_error::RequestedMinExtranonceSizeTooLarge &) {
+    } catch (const sv2::sv2_server_extended_channel_error::OpenChannelInvalidMaxTarget &e) {
         return {
             sv2::Sv2Message(
                 sv2::Sv2Message::kOpenMiningChannelError{
                     .message = sv2::OpenMiningChannelError{
                         .request_id = open_extended_mining_channel_message.request_id,
-                        .error_code = "min-extranonce-size-too-large",
+                        .error_code = e.error_code,
+                    },
+                }
+            ),
+        };
+    } catch (const sv2::sv2_server_extended_channel_error::RequestedMinExtranonceSizeTooLarge &e) {
+        return {
+            sv2::Sv2Message(
+                sv2::Sv2Message::kOpenMiningChannelError{
+                    .message = sv2::OpenMiningChannelError{
+                        .request_id = open_extended_mining_channel_message.request_id,
+                        .error_code = e.error_code,
                     },
                 }
             ),

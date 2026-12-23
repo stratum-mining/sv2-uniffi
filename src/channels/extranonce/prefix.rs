@@ -80,8 +80,7 @@ impl Sv2ExtranoncePrefix {
     /// bytes.
     #[uniffi::constructor]
     pub fn from_wire(prefix: Vec<u8>) -> Result<Arc<Self>, Sv2ExtranonceAllocatorError> {
-        let prefix = ExtranoncePrefix::from_wire(prefix)
-            .map_err(|_| Sv2ExtranonceAllocatorError::ExceedsMaxLength)?;
+        let prefix = ExtranoncePrefix::from_wire(prefix)?;
         Ok(Arc::new(Self {
             inner: Mutex::new(Some(Prefix::Wire(prefix))),
         }))

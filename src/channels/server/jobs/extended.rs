@@ -43,7 +43,7 @@ impl Sv2ExtendedJob {
         )));
         let job_message = match job_message {
             Sv2Message::NewExtendedMiningJob { message: job } => job,
-            _ => return Err(Sv2ExtendedJobError::MessageIsNotNewExtendedMiningJob),
+            _ => return Err(Sv2ExtendedJobError::MessageConversionMismatch),
         };
         Ok(job_message)
     }
@@ -54,7 +54,7 @@ impl Sv2ExtendedJob {
             .lock()
             .map_err(|_| Sv2ExtendedJobError::LockError)?;
         Sv2JobOrigin::from_inner(inner.get_origin())
-            .ok_or(Sv2ExtendedJobError::MessageIsNotNewTemplate)
+            .ok_or(Sv2ExtendedJobError::MessageConversionMismatch)
     }
 
     /// The `ntime_start` of the job, unset while it is a future job.

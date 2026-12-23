@@ -19,10 +19,15 @@ NBITS = 503543726
 MAX_TARGET = (b"\xff" * 31) + b"\x00"
 
 
-def _expect(error, call, what):
+def _expect(error, call, what, error_code=None, inner=None):
+    """`error_code` is the code the error must carry, `inner` the error it must wrap."""
     try:
         call()
-    except error:
+    except error as e:
+        if error_code is not None and e.error_code != error_code:
+            raise Exception(f"{what}: error code {e.error_code}")
+        if inner is not None and not isinstance(e.error, inner):
+            raise Exception(f"{what}: unexpected reason: {e.error}")
         return
     raise Exception(f"{what}: expected {error.__name__}")
 
@@ -78,6 +83,7 @@ def test_server_channels():
             Sv2ExtendedChannelServer,
             Sv2ExtranonceAllocator,
             Sv2GroupChannelServer,
+            Sv2JobFactoryError,
             Sv2JobOrigin,
             Sv2PrebuiltJob,
             Sv2ServerExtendedChannelError,
@@ -114,18 +120,20 @@ def test_server_channels():
         # a zero max target is refused when the channel is opened, and the prefix it was
         # given stays reserved like the one of a closed channel
         _expect(
-            Sv2ServerExtendedChannelError.BadMaxTarget,
+            Sv2ServerExtendedChannelError.OpenChannelInvalidMaxTarget,
             lambda: extended(max_target=b"\x00" * 32),
             "zero max_target",
+            error_code="max-target-out-of-range",
         )
         if (extended_allocator.allocated_count(), extended_allocator.reserved_count()) != (0, 1):
             raise Exception("the prefix of a refused channel is not reserved")
 
         for hashrate in (math.nan, math.inf, -1.0):
             _expect(
-                Sv2ServerExtendedChannelError.InvalidNominalHashrate,
+                Sv2ServerExtendedChannelError.OpenChannelInvalidNominalHashrate,
                 lambda: extended(nominal_hashrate=hashrate),
                 f"extended channel with a nominal hashrate of {hashrate}",
+                error_code="invalid-nominal-hashrate",
             )
 
         channel = extended()
@@ -134,25 +142,27 @@ def test_server_channels():
         if channel.get_hashrate_target() != channel.get_target():
             raise Exception("a new channel is not at its hashrate target")
         _expect(
-            Sv2ServerExtendedChannelError.BadMaxTarget,
+            Sv2ServerExtendedChannelError.InvalidTarget,
             lambda: channel.set_target(b"\xff" * 32),
             "set_target above max_target",
         )
         _expect(
-            Sv2ServerExtendedChannelError.BadMaxTarget,
+            Sv2ServerExtendedChannelError.InvalidTarget,
             lambda: channel.set_target(b"\x00" * 32),
             "zero set_target",
         )
         _expect(
-            Sv2ServerExtendedChannelError.BadMaxTarget,
+            Sv2ServerExtendedChannelError.UpdateChannelInvalidMaxTarget,
             lambda: channel.update_channel(10_000.0, b"\x00" * 32),
             "update_channel with a zero max target",
+            error_code="max-target-out-of-range",
         )
         for hashrate in (math.nan, math.inf, -1.0):
             _expect(
-                Sv2ServerExtendedChannelError.InvalidNominalHashrate,
+                Sv2ServerExtendedChannelError.UpdateChannelInvalidNominalHashrate,
                 lambda: channel.update_channel(hashrate, None),
                 f"update_channel with a nominal hashrate of {hashrate}",
+                error_code="invalid-nominal-hashrate",
             )
         hashrate_target = channel.get_hashrate_target()
         if not channel.set_upstream_target(MAX_TARGET):
@@ -211,7 +221,7 @@ def test_server_channels():
             "prebuilt job below the chain tip",
         )
         _expect(
-            Sv2ServerExtendedChannelError.FailedToProcessPrebuiltJob,
+            Sv2ServerExtendedChannelError.JobFactoryError,
             lambda: channel.on_prebuilt_job(
                 Sv2PrebuiltJob(
                     ntime_start=None,
@@ -222,13 +232,14 @@ def test_server_channels():
                 )
             ),
             "prebuilt job that is not a coinbase",
+            inner=Sv2JobFactoryError.InvalidPrebuiltCoinbase,
         )
         # a transaction that deserializes but spends an output is not a coinbase either
         null_outpoint = b"\x00" * 32 + b"\xff" * 4
         if message.coinbase_tx_prefix.count(null_outpoint) != 1:
             raise Exception("the coinbase prefix does not hold one null outpoint")
         _expect(
-            Sv2ServerExtendedChannelError.FailedToProcessPrebuiltJob,
+            Sv2ServerExtendedChannelError.JobFactoryError,
             lambda: channel.on_prebuilt_job(
                 Sv2PrebuiltJob(
                     ntime_start=None,
@@ -239,6 +250,7 @@ def test_server_channels():
                 )
             ),
             "prebuilt job whose transaction spends an output",
+            inner=Sv2JobFactoryError.InvalidPrebuiltCoinbase,
         )
         _expect(
             Sv2ServerExtendedChannelError.BadPrebuiltJob,
@@ -406,37 +418,41 @@ def test_server_channels():
             )
 
         _expect(
-            Sv2ServerStandardChannelError.BadMaxTarget,
+            Sv2ServerStandardChannelError.OpenChannelInvalidMaxTarget,
             lambda: standard_channel(max_target=b"\x00" * 32),
             "standard channel with a zero max_target",
+            error_code="max-target-out-of-range",
         )
         for hashrate in (math.nan, math.inf, -1.0):
             _expect(
-                Sv2ServerStandardChannelError.InvalidNominalHashrate,
+                Sv2ServerStandardChannelError.OpenChannelInvalidNominalHashrate,
                 lambda: standard_channel(nominal_hashrate=hashrate),
                 f"standard channel with a nominal hashrate of {hashrate}",
+                error_code="invalid-nominal-hashrate",
             )
         standard = standard_channel()
         _expect(
-            Sv2ServerStandardChannelError.BadMaxTarget,
+            Sv2ServerStandardChannelError.InvalidTarget,
             lambda: standard.set_target(b"\xff" * 32),
             "standard set_target above max_target",
         )
         _expect(
-            Sv2ServerStandardChannelError.BadMaxTarget,
+            Sv2ServerStandardChannelError.InvalidTarget,
             lambda: standard.set_target(b"\x00" * 32),
             "standard set_target of zero",
         )
         _expect(
-            Sv2ServerStandardChannelError.BadMaxTarget,
+            Sv2ServerStandardChannelError.UpdateChannelInvalidMaxTarget,
             lambda: standard.update_channel(10_000.0, b"\x00" * 32),
             "standard update_channel with a zero max target",
+            error_code="max-target-out-of-range",
         )
         for hashrate in (math.nan, math.inf, -1.0):
             _expect(
-                Sv2ServerStandardChannelError.InvalidNominalHashrate,
+                Sv2ServerStandardChannelError.UpdateChannelInvalidNominalHashrate,
                 lambda: standard.update_channel(hashrate, None),
                 f"standard update_channel with a nominal hashrate of {hashrate}",
+                error_code="invalid-nominal-hashrate",
             )
         # a standard channel's prefix is the whole extranonce, so it has no room for more
         standard_prefix = standard.get_extranonce_prefix()

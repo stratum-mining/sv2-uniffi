@@ -104,6 +104,37 @@ void expect_error(Call call, const std::string &what) {
     throw std::runtime_error(what + ": expected error was not raised");
 }
 
+// `error_code` is the code the error must carry.
+template <typename Error, typename Call>
+void expect_error_code(const std::string &error_code, Call call, const std::string &what) {
+    try {
+        call();
+    } catch (const Error &e) {
+        sv2cpp::test::require(e.error_code == error_code, what + ": another error code");
+        return;
+    }
+    throw std::runtime_error(what + ": expected error was not raised");
+}
+
+// `Inner` is the error that `Error` must wrap.
+template <typename Error, typename Inner, typename Call>
+void expect_wrapped_error(Call call, const std::string &what) {
+    bool wrapped = false;
+    try {
+        call();
+    } catch (const Error &e) {
+        try {
+            e.error->throw_underlying();
+        } catch (const Inner &) {
+            wrapped = true;
+        } catch (...) {
+        }
+        sv2cpp::test::require(wrapped, what + ": another reason");
+        return;
+    }
+    throw std::runtime_error(what + ": expected error was not raised");
+}
+
 using Channel = std::shared_ptr<sv2::Sv2ExtendedChannelServer>;
 
 // The same template every time, so the same header on the same prev_hash. For an extended or a
@@ -151,8 +182,10 @@ int main() {
     return sv2cpp::test::run_test("Share validation test", [] {
         using namespace sv2cpp::test;
         namespace ext_err = sv2::sv2_server_extended_channel_error;
+        namespace factory_err = sv2::sv2_job_factory_error;
         namespace group_err = sv2::sv2_server_group_channel_error;
         namespace std_err = sv2::sv2_server_standard_channel_error;
+        namespace job_err = sv2::sv2_standard_job_error;
         using Refused = sv2::ShareValidationError;
 
         auto extended_allocator = sv2::Sv2ExtranonceAllocator::init({0xff}, 22, 256, 0, sv2cpp::test::random_seed());
@@ -579,21 +612,21 @@ int main() {
             expect_error<ext_err::ChainTipNotSet>(
                 [&] { e->on_new_template(make_template(false), make_outputs()); }, "extended template without a tip"
             );
-            expect_error<ext_err::ScriptSigSizeTooLarge>(
+            expect_wrapped_error<ext_err::JobFactoryError, factory_err::ScriptSigSizeTooLarge>(
                 [&] { e->on_new_template(long_prefix_template, make_outputs()); }, "extended template with a long prefix"
             );
             auto s = standard("test");
             expect_error<std_err::ChainTipNotSet>(
                 [&] { s->on_new_template(make_template(false), make_outputs()); }, "standard template without a tip"
             );
-            expect_error<std_err::ScriptSigSizeTooLarge>(
+            expect_wrapped_error<std_err::JobFactoryError, factory_err::ScriptSigSizeTooLarge>(
                 [&] { s->on_new_template(long_prefix_template, make_outputs()); }, "standard template with a long prefix"
             );
             auto g = group("test");
             expect_error<group_err::ChainTipNotSet>(
                 [&] { g->on_new_template(make_template(false), make_outputs()); }, "group template without a tip"
             );
-            expect_error<group_err::ScriptSigSizeTooLarge>(
+            expect_wrapped_error<group_err::JobFactoryError, factory_err::ScriptSigSizeTooLarge>(
                 [&] { g->on_new_template(long_prefix_template, make_outputs()); }, "group template with a long prefix"
             );
         }
@@ -646,26 +679,26 @@ int main() {
             unknown_template.template_id = 99;
             auto e = extended("test", std::nullopt);
             e->on_new_template(make_template(true), make_outputs());
-            expect_error<ext_err::FailedToProcessNewPrevHash>(
+            expect_error<ext_err::TemplateIdNotFound>(
                 [&] { e->on_set_new_prev_hash(unknown_template); }, "extended SetNewPrevHash for an unknown template"
             );
             require(!e->get_chain_tip().has_value(), "a refused SetNewPrevHash set the extended chain tip");
             auto s = standard("test");
             s->on_new_template(make_template(true), make_outputs());
-            expect_error<std_err::FailedToProcessNewPrevHash>(
+            expect_error<std_err::TemplateIdNotFound>(
                 [&] { s->on_set_new_prev_hash(unknown_template); }, "standard SetNewPrevHash for an unknown template"
             );
             require(!s->get_chain_tip().has_value(), "a refused SetNewPrevHash set the standard chain tip");
             auto g = group("test");
             g->on_new_template(make_template(true), make_outputs());
-            expect_error<group_err::FailedToProcessNewPrevHash>(
+            expect_error<group_err::TemplateIdNotFound>(
                 [&] { g->on_set_new_prev_hash(unknown_template); }, "group SetNewPrevHash for an unknown template"
             );
             require(!g->get_chain_tip().has_value(), "a refused SetNewPrevHash set the group chain tip");
 
             // A channel of another full extranonce size is not added to a group.
             auto sized = group("test");
-            expect_error<group_err::FailedToCreateGroupChannel>(
+            expect_error<group_err::FullExtranonceSizeMismatch>(
                 [&] { sized->add_channel_id(5, 23); }, "channel of another full extranonce size"
             );
             require(!sized->has_channel_id(5) && sized->is_empty(), "a refused channel was added to the group");
@@ -726,7 +759,7 @@ int main() {
         };
         auto custom = extended("test", std::nullopt);
         (void)custom->on_set_custom_mining_job(custom_job(2));
-        expect_error<ext_err::ScriptSigSizeTooLarge>(
+        expect_wrapped_error<ext_err::JobFactoryError, factory_err::ScriptSigSizeTooLarge>(
             [&] { (void)custom->on_set_custom_mining_job(custom_job(90)); },
             "custom job with a 90 byte coinbase prefix"
         );
@@ -780,7 +813,7 @@ int main() {
             short_prefix_template.coinbase_prefix = repeated_byte(0x00, 4);
             tagged_group(69)->on_new_template(short_prefix_template, make_outputs());
             auto long_tagged = tagged_group(70);
-            expect_error<group_err::FailedToProcessNewTemplate>(
+            expect_wrapped_error<group_err::JobFactoryError, factory_err::CoinbaseTxPrefixError>(
                 [&] { long_tagged->on_new_template(short_prefix_template, make_outputs()); },
                 "template on a group whose tag is longer than a push of 75 bytes"
             );
@@ -804,7 +837,7 @@ int main() {
             kept->on_new_template(make_template(true, 5), make_outputs());
             auto unknown_template = make_set_new_prev_hash(other_prev_hash_bytes());
             unknown_template.template_id = 99;
-            expect_error<ext_err::FailedToProcessNewPrevHash>(
+            expect_error<ext_err::TemplateIdNotFound>(
                 [&] { kept->on_set_new_prev_hash(unknown_template); },
                 "SetNewPrevHash that names no kept template, with an active job"
             );
@@ -858,7 +891,7 @@ int main() {
         }
 
         // A standard channel does not take a custom job, which belongs to one extended channel.
-        expect_error<std_err::InvalidJobOrigin>(
+        expect_wrapped_error<std_err::StandardJobError, job_err::InvalidJobOrigin>(
             [&] { standard("test")->on_group_channel_job(same_tip->get_active_job()); },
             "custom job handed to a standard channel"
         );
@@ -869,7 +902,7 @@ int main() {
         );
         // Nor a job of another full extranonce size, whose coinbase does not hold together
         // around the standard channel's prefix.
-        expect_error<std_err::FailedToCalculateMerkleRoot>(
+        expect_wrapped_error<std_err::StandardJobError, job_err::FailedToCalculateMerkleRoot>(
             [&] { standard("test")->on_group_channel_job(kept->get_active_job()); },
             "job of another full extranonce size handed to a standard channel"
         );
@@ -1082,7 +1115,8 @@ int main() {
                  0.0F,
                  -1.0F,
              }) {
-            expect_error<ext_err::InvalidNominalHashrate>(
+            expect_error_code<ext_err::OpenChannelInvalidNominalHashrate>(
+                "invalid-nominal-hashrate",
                 [&] {
                     (void)sv2::Sv2ExtendedChannelServer::init(
                         1, "test", extended_allocator->allocate_extended(20), easy_target(), 1.0F,
@@ -1091,7 +1125,8 @@ int main() {
                 },
                 "extended channel with an expected share rate that is not one"
             );
-            expect_error<std_err::InvalidNominalHashrate>(
+            expect_error_code<std_err::OpenChannelInvalidNominalHashrate>(
+                "invalid-nominal-hashrate",
                 [&] {
                     (void)sv2::Sv2StandardChannelServer::init(
                         2, "test", standard_allocator->allocate_standard(), easy_target(), 1.0F, 2,

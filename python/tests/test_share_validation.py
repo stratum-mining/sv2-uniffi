@@ -39,10 +39,12 @@ def test_share_validation():
             Sv2ExtendedChannelServer,
             Sv2ExtranonceAllocator,
             Sv2GroupChannelServer,
+            Sv2JobFactoryError,
             Sv2ServerExtendedChannelError,
             Sv2ServerGroupChannelError,
             Sv2ServerStandardChannelError,
             Sv2StandardChannelServer,
+            Sv2StandardJobError,
             sv2_seen_shares_budget,
         )
 
@@ -510,9 +512,10 @@ def test_share_validation():
             long_prefix_template = _template(future=True)
             long_prefix_template.coinbase_prefix = b"\x00" * 70
             _expect(
-                error.ScriptSigSizeTooLarge,
+                error.JobFactoryError,
                 lambda: channel.on_new_template(long_prefix_template, _outputs()),
                 "template with a 70 byte coinbase prefix",
+                inner=Sv2JobFactoryError.ScriptSigSizeTooLarge,
             )
 
         # past jobs are kept up to max_past_jobs
@@ -557,7 +560,7 @@ def test_share_validation():
             unknown_template = _set_new_prev_hash()
             unknown_template.template_id = 99
             _expect(
-                error.FailedToProcessNewPrevHash,
+                error.TemplateIdNotFound,
                 lambda: channel.on_set_new_prev_hash(unknown_template),
                 "SetNewPrevHash that names no kept template",
             )
@@ -567,7 +570,7 @@ def test_share_validation():
         # a channel of another full extranonce size is not added to a group
         sized = group()
         _expect(
-            Sv2ServerGroupChannelError.FailedToCreateGroupChannel,
+            Sv2ServerGroupChannelError.FullExtranonceSizeMismatch,
             lambda: sized.add_channel_id(5, 23),
             "channel of another full extranonce size",
         )
@@ -617,9 +620,10 @@ def test_share_validation():
         custom = extended()
         custom.on_set_custom_mining_job(custom_job(b"\x00" * 2))
         _expect(
-            Sv2ServerExtendedChannelError.ScriptSigSizeTooLarge,
+            Sv2ServerExtendedChannelError.JobFactoryError,
             lambda: custom.on_set_custom_mining_job(custom_job(b"\x00" * 90)),
             "custom job with a 90 byte coinbase prefix",
+            inner=Sv2JobFactoryError.ScriptSigSizeTooLarge,
         )
 
         # a custom job goes stale when the chain tip moves, and a share on it is told so
@@ -662,9 +666,10 @@ def test_share_validation():
         tagged_group(69).on_new_template(short_prefix_template, _outputs())
         long_tagged = tagged_group(70)
         _expect(
-            Sv2ServerGroupChannelError.FailedToProcessNewTemplate,
+            Sv2ServerGroupChannelError.JobFactoryError,
             lambda: long_tagged.on_new_template(short_prefix_template, _outputs()),
             "template on a group whose tag is longer than a push of 75 bytes",
+            inner=Sv2JobFactoryError.CoinbaseTxPrefixError,
         )
 
         # a SetNewPrevHash that is refused leaves the active job as it was: its target is kept
@@ -678,7 +683,7 @@ def test_share_validation():
         unknown_template = _set_new_prev_hash(OTHER_PREV_HASH)
         unknown_template.template_id = 99
         _expect(
-            Sv2ServerExtendedChannelError.FailedToProcessNewPrevHash,
+            Sv2ServerExtendedChannelError.TemplateIdNotFound,
             lambda: kept.on_set_new_prev_hash(unknown_template),
             "SetNewPrevHash that names no kept template, with an active job",
         )
@@ -710,9 +715,10 @@ def test_share_validation():
 
         # a standard channel does not take a custom job, which belongs to one extended channel
         _expect(
-            Sv2ServerStandardChannelError.InvalidJobOrigin,
+            Sv2ServerStandardChannelError.StandardJobError,
             lambda: standard().on_group_channel_job(same_tip.get_active_job()),
             "custom job handed to a standard channel",
+            inner=Sv2StandardJobError.InvalidJobOrigin,
         )
 
         _expect(
@@ -723,9 +729,10 @@ def test_share_validation():
         # nor a job of another full extranonce size, whose coinbase does not hold together
         # around the standard channel's prefix
         _expect(
-            Sv2ServerStandardChannelError.FailedToCalculateMerkleRoot,
+            Sv2ServerStandardChannelError.StandardJobError,
             lambda: standard().on_group_channel_job(kept.get_active_job()),
             "job of another full extranonce size handed to a standard channel",
+            inner=Sv2StandardJobError.FailedToCalculateMerkleRoot,
         )
 
         # a job keeps the target the channel had when the job was created
@@ -867,7 +874,7 @@ def test_share_validation():
         # an expected share rate that is not one is refused when the channel is opened
         for rate in (math.nan, math.inf, 0.0, -1.0):
             _expect(
-                Sv2ServerExtendedChannelError.InvalidNominalHashrate,
+                Sv2ServerExtendedChannelError.OpenChannelInvalidNominalHashrate,
                 lambda: Sv2ExtendedChannelServer(
                     channel_id=1,
                     user_identity="test",
@@ -882,9 +889,10 @@ def test_share_validation():
                     max_past_jobs=None,
                 ),
                 f"extended channel with an expected share rate of {rate}",
+                error_code="invalid-nominal-hashrate",
             )
             _expect(
-                Sv2ServerStandardChannelError.InvalidNominalHashrate,
+                Sv2ServerStandardChannelError.OpenChannelInvalidNominalHashrate,
                 lambda: Sv2StandardChannelServer(
                     channel_id=2,
                     user_identity="test",
@@ -897,6 +905,7 @@ def test_share_validation():
                     max_past_jobs=None,
                 ),
                 f"standard channel with an expected share rate of {rate}",
+                error_code="invalid-nominal-hashrate",
             )
 
         # the coinbase of a block found on a standard channel carries the prefix of its job,

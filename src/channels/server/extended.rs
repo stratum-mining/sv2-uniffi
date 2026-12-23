@@ -31,9 +31,11 @@ pub struct Sv2ExtendedChannelServer {
 impl Sv2ExtendedChannelServer {
     /// Creates the channel of a Sv2 Pool Server.
     ///
-    /// A zero `max_target` is refused with `BadMaxTarget`, and with `InvalidNominalHashrate`
-    /// a nominal hashrate that is NaN, infinite or negative (`-0.0` included), or an
-    /// `expected_share_per_minute` that is NaN, infinite, zero or negative.
+    /// A zero `max_target` is refused with `OpenChannelInvalidMaxTarget`, and with
+    /// `OpenChannelInvalidNominalHashrate` a nominal hashrate that is NaN, infinite or negative
+    /// (`-0.0` included), or an `expected_share_per_minute` that is NaN, infinite, zero or
+    /// negative. Both carry the `error_code` for the `OpenMiningChannel.Error` that answers the
+    /// request.
     ///
     /// `pool_tag_string` is added to the coinbase scriptSig as `Sv2/pool_tag_string//`, and the
     /// channel is refused if the tag, the full extranonce and a worst-case coinbase prefix do
@@ -43,7 +45,8 @@ impl Sv2ExtendedChannelServer {
     /// A channel the crate refuses has consumed its extranonce prefix all the same, which stays
     /// reserved in its allocator like the one of a closed channel, see
     /// `Sv2ExtranonceAllocator::set_prev_hash`. A `max_target` that is not 32 bytes is refused
-    /// before that.
+    /// before that, with `BadMaxTarget`, and so is a prefix object that was already given to a
+    /// channel or was built with `from_wire`, with `FailedToConsumeExtranoncePrefix`.
     ///
     /// The crate checks the prefix alone here, at most 32 bytes: unlike the setters, it accepts
     /// a prefix that passes 32 bytes together with `rollable_extranonce_size`.
@@ -53,7 +56,7 @@ impl Sv2ExtendedChannelServer {
     ///
     /// The tag pushed, `Sv2/<pool tag>/<miner tag>/`, is at most 75 bytes: a longer one passes
     /// here when the budget allows it, and every job the channel then builds from a template
-    /// is refused.
+    /// is refused, with `JobFactoryError` wrapping `CoinbaseTxPrefixError`.
     #[uniffi::constructor]
     #[allow(clippy::too_many_arguments)]
     pub fn new(
@@ -89,13 +92,7 @@ impl Sv2ExtendedChannelServer {
             expected_share_per_minute,
             pool_tag_string,
             max_past_jobs.map(|jobs| jobs as usize),
-        )
-        .map_err(|e| {
-            Sv2ServerExtendedChannelError::from_inner(
-                e,
-                Sv2ServerExtendedChannelError::FailedToCreateExtendedChannel,
-            )
-        })?;
+        )?;
 
         Ok(Self {
             inner: Mutex::new(channel),
@@ -141,13 +138,7 @@ impl Sv2ExtendedChannelServer {
             pool_tag_string,
             miner_tag_string,
             max_past_jobs.map(|jobs| jobs as usize),
-        )
-        .map_err(|e| {
-            Sv2ServerExtendedChannelError::from_inner(
-                e,
-                Sv2ServerExtendedChannelError::FailedToCreateExtendedChannel,
-            )
-        })?;
+        )?;
 
         Ok(Self {
             inner: Mutex::new(channel),
@@ -157,8 +148,11 @@ impl Sv2ExtendedChannelServer {
     /// Recomputes the channel's target from a new nominal hashrate, clamped to the requested max
     /// target, and then applies the upstream target if `set_upstream_target` set one.
     ///
-    /// `InvalidNominalHashrate` when the hashrate is NaN, infinite or negative (`-0.0` included)
-    /// and `BadMaxTarget` when `requested_max_target` is zero, leaving the channel unchanged.
+    /// `UpdateChannelInvalidNominalHashrate` when the hashrate is NaN, infinite or negative
+    /// (`-0.0` included) and `UpdateChannelInvalidMaxTarget` when `requested_max_target` is
+    /// zero, leaving the channel unchanged. Both carry the `error_code` for the
+    /// `UpdateChannel.Error` that answers the request. `BadMaxTarget` when
+    /// `requested_max_target` is not 32 bytes.
     pub fn update_channel(
         &self,
         nominal_hashrate: f32,
@@ -177,14 +171,7 @@ impl Sv2ExtendedChannelServer {
             .inner
             .lock()
             .map_err(|_| Sv2ServerExtendedChannelError::LockError)?;
-        channel
-            .update_channel(nominal_hashrate, requested_max_target)
-            .map_err(|e| {
-                Sv2ServerExtendedChannelError::from_inner(
-                    e,
-                    Sv2ServerExtendedChannelError::FailedToUpdateChannel,
-                )
-            })?;
+        channel.update_channel(nominal_hashrate, requested_max_target)?;
         Ok(())
     }
 
@@ -194,8 +181,9 @@ impl Sv2ExtendedChannelServer {
     /// template with the `template_id` of a kept future job replaces that job. A template that is not
     /// a future one requires the chain tip, and moves the active job to the past jobs, of which at
     /// most `max_past_jobs` are kept; without a chain tip it is `ChainTipNotSet`.
-    /// `ScriptSigSizeTooLarge` if the template's `coinbase_prefix` pushes the coinbase `scriptSig`
-    /// past its budget of 100 bytes.
+    /// A template the job factory refuses is `JobFactoryError`, whose `error` is
+    /// `ScriptSigSizeTooLarge` if the template's `coinbase_prefix` pushes the coinbase
+    /// `scriptSig` past its budget of 100 bytes.
     pub fn on_new_template(
         &self,
         new_template: NewTemplate,
@@ -219,23 +207,17 @@ impl Sv2ExtendedChannelServer {
             parsers_sv2::AnyMessageOwned::TemplateDistribution(
                 parsers_sv2::TemplateDistributionOwned::NewTemplate(template),
             ) => template,
-            _ => return Err(Sv2ServerExtendedChannelError::MessageIsNotNewTemplate),
+            _ => return Err(Sv2ServerExtendedChannelError::MessageConversionMismatch),
         };
 
-        channel
-            .on_new_template(inner_template, coinbase_reward_outputs)
-            .map_err(|e| {
-                Sv2ServerExtendedChannelError::from_inner(
-                    e,
-                    Sv2ServerExtendedChannelError::FailedToProcessNewTemplate,
-                )
-            })?;
+        channel.on_new_template(inner_template, coinbase_reward_outputs)?;
         Ok(())
     }
 
     /// Activates the future job of the template the message names, see `activate_future_job`, and
-    /// updates the chain tip. Fails if future jobs are kept but none is of that template, leaving
-    /// the channel as it was: the chain tip, the active job and the targets of its jobs.
+    /// updates the chain tip. `TemplateIdNotFound` if future jobs are kept but none is of that
+    /// template, leaving the channel as it was: the chain tip, the active job and the targets of
+    /// its jobs.
     ///
     /// With no future job kept the message is still applied: the chain tip is updated, and the
     /// active job, which commits to the previous one, goes stale and leaves no active job.
@@ -259,12 +241,10 @@ impl Sv2ExtendedChannelServer {
             parsers_sv2::AnyMessageOwned::TemplateDistribution(
                 parsers_sv2::TemplateDistributionOwned::SetNewPrevHash(set_new_prev_hash),
             ) => set_new_prev_hash,
-            _ => return Err(Sv2ServerExtendedChannelError::MessageIsNotSetNewPrevHash),
+            _ => return Err(Sv2ServerExtendedChannelError::MessageConversionMismatch),
         };
 
-        channel
-            .on_set_new_prev_hash(inner_set_new_prev_hash)
-            .map_err(|_| Sv2ServerExtendedChannelError::FailedToProcessNewPrevHash)?;
+        channel.on_set_new_prev_hash(inner_set_new_prev_hash)?;
         Ok(())
     }
 
@@ -276,6 +256,7 @@ impl Sv2ExtendedChannelServer {
     /// was active a past job, which still takes shares. One that changes any of the three makes
     /// that job and the past jobs stale.
     ///
+    /// A job the job factory refuses is `JobFactoryError`, whose `error` is
     /// `ScriptSigSizeTooLarge` if the job's `coinbase_prefix` and the full extranonce do not fit
     /// the coinbase `scriptSig` budget of 100 bytes.
     ///
@@ -300,17 +281,12 @@ impl Sv2ExtendedChannelServer {
             parsers_sv2::AnyMessageOwned::Mining(parsers_sv2::MiningOwned::SetCustomMiningJob(
                 set_custom_mining_job,
             )) => set_custom_mining_job,
-            _ => return Err(Sv2ServerExtendedChannelError::MessageIsNotSetCustomMiningJob),
+            _ => return Err(Sv2ServerExtendedChannelError::MessageConversionMismatch),
         };
 
         channel
             .on_set_custom_mining_job(inner_set_custom_mining_job)
-            .map_err(|e| {
-                Sv2ServerExtendedChannelError::from_inner(
-                    e,
-                    Sv2ServerExtendedChannelError::FailedToProcessSetCustomMiningJob,
-                )
-            })
+            .map_err(Into::into)
     }
 
     /// Validates a share and updates the channel's share accounting with the result.
@@ -349,7 +325,7 @@ impl Sv2ExtendedChannelServer {
             parsers_sv2::AnyMessageOwned::Mining(
                 parsers_sv2::MiningOwned::SubmitSharesExtended(share),
             ) => share,
-            _ => return Err(Sv2ServerExtendedChannelError::MessageIsNotSubmitSharesExtended),
+            _ => return Err(Sv2ServerExtendedChannelError::MessageConversionMismatch),
         };
 
         channel
@@ -498,9 +474,10 @@ impl Sv2ExtendedChannelServer {
 
     /// Updates the channel's target, which jobs created or activated from now on take.
     ///
-    /// `BadMaxTarget` if `target` is zero or above the max target most recently accepted for
+    /// `InvalidTarget` if `target` is zero or above the max target most recently accepted for
     /// the channel (at open, or by the last accepted `update_channel`), which a `SetTarget`
-    /// must not exceed. The channel is left unchanged.
+    /// must not exceed, and `BadMaxTarget` if it is not 32 bytes. The channel is left
+    /// unchanged.
     pub fn set_target(&self, target: Vec<u8>) -> Result<(), Sv2ServerExtendedChannelError> {
         let target: [u8; 32] = target
             .try_into()
@@ -510,9 +487,7 @@ impl Sv2ExtendedChannelServer {
             .inner
             .lock()
             .map_err(|_| Sv2ServerExtendedChannelError::LockError)?;
-        channel
-            .set_target(target)
-            .map_err(|_| Sv2ServerExtendedChannelError::BadMaxTarget)
+        channel.set_target(target).map_err(Into::into)
     }
 
     pub fn set_nominal_hashrate(
@@ -536,7 +511,9 @@ impl Sv2ExtendedChannelServer {
     /// allocator like the one of a closed channel.
     ///
     /// Fails, leaving the channel unchanged, if the new prefix and the rollable extranonce exceed
-    /// 32 bytes or do not fit the coinbase `scriptSig` budget.
+    /// 32 bytes (`ExtranoncePrefixTooLarge`) or do not fit the coinbase `scriptSig` budget
+    /// (`ScriptSigSizeTooLarge`). `FailedToConsumeExtranoncePrefix` for a prefix object that was
+    /// already given to a channel or was built with `from_wire`.
     pub fn set_extranonce_prefix(
         &self,
         extranonce_prefix: Arc<Sv2ExtranoncePrefix>,
@@ -550,12 +527,7 @@ impl Sv2ExtendedChannelServer {
             .map_err(|_| Sv2ServerExtendedChannelError::FailedToConsumeExtranoncePrefix)?;
         channel
             .set_extranonce_prefix(extranonce_prefix)
-            .map_err(|e| {
-                Sv2ServerExtendedChannelError::from_inner(
-                    e,
-                    Sv2ServerExtendedChannelError::ExtranoncePrefixTooLarge,
-                )
-            })
+            .map_err(Into::into)
     }
 
     pub fn get_chain_tip(&self) -> Result<Option<Sv2ChainTip>, Sv2ServerExtendedChannelError> {
@@ -572,11 +544,11 @@ impl Sv2ExtendedChannelServer {
     /// one and at its activation for one that is, and a share that names the id is then
     /// validated against the imported job.
     ///
-    ///
     /// A job that is not a future one and carries an `ntime_start` below this channel's chain tip
-    /// is refused with `JobNtimeStartBelowChainTip`, and one that advertises version rolling while
-    /// this channel forbids it with `GroupJobVersionRollingNotAllowed`. The channel is left
-    /// unchanged in both cases.
+    /// is refused with `JobNtimeStartBelowChainTip`, one that advertises version rolling while
+    /// this channel forbids it with `GroupJobVersionRollingNotAllowed`, and one that comes from
+    /// a `SetCustomMiningJob` with `InvalidJobOrigin`. The channel is left unchanged in every
+    /// case.
     pub fn on_group_channel_job(
         &self,
         extended_job: Arc<Sv2ExtendedJob>,
@@ -591,12 +563,7 @@ impl Sv2ExtendedChannelServer {
             .map_err(|_| Sv2ServerExtendedChannelError::LockError)?;
         channel
             .on_group_channel_job(extended_job_inner.clone())
-            .map_err(|e| {
-                Sv2ServerExtendedChannelError::from_inner(
-                    e,
-                    Sv2ServerExtendedChannelError::FailedToProcessGroupChannelJob,
-                )
-            })
+            .map_err(Into::into)
     }
 
     /// Stores a prebuilt job, served as the `NewExtendedMiningJob` carrying the given bytes with this
@@ -607,9 +574,10 @@ impl Sv2ExtendedChannelServer {
     ///
     /// Returns the job id, which identifies the job to the miner and to `activate_future_job`.
     /// `ChainTipNotSet` for a job with an `ntime_start` on a channel without a chain tip, and
-    /// `JobNtimeStartBelowChainTip` for one below the tip's, and `FailedToProcessPrebuiltJob` if
-    /// the bytes around the extranonce prefix are not a coinbase transaction. The channel is
-    /// left unchanged on every error.
+    /// `JobNtimeStartBelowChainTip` for one below the tip's, and `JobFactoryError` with
+    /// `InvalidPrebuiltCoinbase` if the bytes around the extranonce prefix are not a coinbase
+    /// transaction. `BadPrebuiltJob` if a field does not fit the `NewExtendedMiningJob` field
+    /// it stands for. The channel is left unchanged on every error.
     pub fn on_prebuilt_job(
         &self,
         job: Sv2PrebuiltJob,
@@ -621,12 +589,7 @@ impl Sv2ExtendedChannelServer {
             .inner
             .lock()
             .map_err(|_| Sv2ServerExtendedChannelError::LockError)?;
-        channel.on_prebuilt_job(job).map_err(|e| {
-            Sv2ServerExtendedChannelError::from_inner(
-                e,
-                Sv2ServerExtendedChannelError::FailedToProcessPrebuiltJob,
-            )
-        })
+        channel.on_prebuilt_job(job).map_err(Into::into)
     }
 
     /// Activates the future job `job_id` under `chain_tip`, the way `on_set_new_prev_hash`
@@ -635,7 +598,8 @@ impl Sv2ExtendedChannelServer {
     ///
     /// The previously active job and all past jobs go stale, the other future jobs are
     /// dropped, and the chain tip is updated. `JobIdNotFound` if no future job carries
-    /// `job_id`, leaving the channel unchanged.
+    /// `job_id`, leaving the channel unchanged, and `BadChainTip` if the `prev_hash` of
+    /// `chain_tip` is not 32 bytes.
     pub fn activate_future_job(
         &self,
         job_id: u32,
@@ -648,12 +612,9 @@ impl Sv2ExtendedChannelServer {
             .inner
             .lock()
             .map_err(|_| Sv2ServerExtendedChannelError::LockError)?;
-        channel.activate_future_job(job_id, chain_tip).map_err(|e| {
-            Sv2ServerExtendedChannelError::from_inner(
-                e,
-                Sv2ServerExtendedChannelError::FailedToProcessNewPrevHash,
-            )
-        })
+        channel
+            .activate_future_job(job_id, chain_tip)
+            .map_err(Into::into)
     }
 
     /// Closes the current batch of accepted shares before it is full.
@@ -719,7 +680,8 @@ impl Sv2ExtendedChannelServer {
     /// applying it. A later `set_target` overrides it, until the next `update_channel` or
     /// `set_upstream_target`.
     ///
-    /// Returns whether the channel's target changed.
+    /// Returns whether the channel's target changed. `BadMaxTarget` if `upstream_target` is not
+    /// 32 bytes.
     pub fn set_upstream_target(
         &self,
         upstream_target: Option<Vec<u8>>,
@@ -743,7 +705,8 @@ impl Sv2ExtendedChannelServer {
     /// Replaces the upstream-assigned region of this channel's extranonce prefix, keeping the
     /// locally allocated part. Existing jobs keep the prefix they were created with; new jobs
     /// use the updated one. The channel is left unchanged if the full extranonce would exceed
-    /// 32 bytes or the coinbase `scriptSig` budget.
+    /// 32 bytes (`ExtranoncePrefixTooLarge`) or the coinbase `scriptSig` budget
+    /// (`ScriptSigSizeTooLarge`).
     ///
     /// If this channel belongs to a group channel and the update changes its full extranonce
     /// size, the application must update the group with `set_full_extranonce_size` and add
@@ -758,12 +721,7 @@ impl Sv2ExtendedChannelServer {
             .map_err(|_| Sv2ServerExtendedChannelError::LockError)?;
         channel
             .set_upstream_extranonce_prefix(&upstream_prefix)
-            .map_err(|e| {
-                Sv2ServerExtendedChannelError::from_inner(
-                    e,
-                    Sv2ServerExtendedChannelError::ExtranoncePrefixTooLarge,
-                )
-            })
+            .map_err(Into::into)
     }
 
     /// Whether this channel's nominal hashrate is treated as stable.

@@ -1,5 +1,6 @@
 use channels_sv2::extranonce_manager::{
     bytes_needed, ExtranonceAllocator, ExtranonceAllocatorError as InnerExtranonceAllocatorError,
+    ExtranoncePrefixError,
 };
 use std::convert::TryInto;
 use std::fmt;
@@ -25,6 +26,11 @@ impl Sv2ExtranonceAllocator {
     /// generator, drawn anew for every allocator and never stored or reused, which is also what
     /// keeps an allocator created after a restart from repeating the prefixes assigned before
     /// it.
+    ///
+    /// `ExceedsMaxLength` if `total_extranonce_len` exceeds 32, `ZeroMaxChannels` if
+    /// `max_channels` is zero, `PrefixExceedsTotalLength` if the prefix, the index and the
+    /// random bytes do not fit `total_extranonce_len`, and `InvalidSeed` if `seed` is not 16
+    /// bytes.
     #[uniffi::constructor]
     pub fn new(
         local_prefix_bytes: Vec<u8>,
@@ -54,7 +60,7 @@ impl Sv2ExtranonceAllocator {
     /// Creates an allocator below an upstream, for a proxy that subdivides the extranonce space
     /// left by the prefix it was assigned (in `OpenExtendedMiningChannel.Success` or
     /// `SetExtranoncePrefix`): its prefixes start with `upstream_prefix_bytes`, then
-    /// `local_prefix_bytes`. The other arguments are those of `new`.
+    /// `local_prefix_bytes`. The other arguments are those of `new`, and so are the errors.
     #[uniffi::constructor]
     pub fn from_upstream_prefix(
         upstream_prefix_bytes: Vec<u8>,
@@ -125,8 +131,9 @@ impl Sv2ExtranonceAllocator {
     }
 
     /// Allocates the prefix of an extended channel, leaving at least `min_rollable_size` bytes to
-    /// the miner. Fails with `CapacityExhausted` when every index is held by an open channel or
-    /// still reserved by a closed one, see `set_prev_hash`.
+    /// the miner. Fails with `InvalidRollableSize` when `min_rollable_size` exceeds the
+    /// allocator's `rollable_extranonce_size`, and with `CapacityExhausted` when every index is
+    /// held by an open channel or still reserved by a closed one, see `set_prev_hash`.
     pub fn allocate_extended(
         &self,
         min_rollable_size: u32,
@@ -157,6 +164,8 @@ impl Sv2ExtranonceAllocator {
     /// must not let any channel accept a share on it, neither one that returns to it nor one
     /// that is put on it for the first time: a prefix dropped under it may have been allocated
     /// again.
+    ///
+    /// `InvalidPrevHash` if `prev_hash` is not 32 bytes.
     pub fn set_prev_hash(&self, prev_hash: Vec<u8>) -> Result<(), Sv2ExtranonceAllocatorError> {
         let prev_hash: [u8; 32] = prev_hash
             .try_into()
@@ -191,7 +200,8 @@ impl Sv2ExtranonceAllocator {
     /// Sets the bytes assigned by the upstream, for handling `SetExtranoncePrefix` on a channel
     /// whose extranonce space is subdivided for downstream channels. The local layout and the
     /// rollable size are kept, so `total_extranonce_len` grows or shrinks with the upstream
-    /// prefix. The allocator is left unchanged if the full extranonce would exceed 32 bytes.
+    /// prefix. The allocator is left unchanged if the full extranonce would exceed 32 bytes
+    /// (`ExceedsMaxLength`).
     ///
     /// Prefixes already allocated are not modified: update each live channel through its
     /// `set_upstream_extranonce_prefix`. The application coordinates the whole transition:
@@ -300,17 +310,37 @@ pub fn sv2_extranonce_bytes_needed(n: u32) -> u32 {
     bytes_needed(n) as u32
 }
 
+/// The errors of the crate's `ExtranonceAllocatorError` and `ExtranoncePrefixError`, under the
+/// same names, and what the wrappers of the allocator and of a prefix fail with themselves.
 #[derive(Debug, uniffi::Error)]
 pub enum Sv2ExtranonceAllocatorError {
     LockError,
+    /// The prefix object was given to a channel.
     PrefixAlreadyConsumed,
-    ExceedsMaxLength,
-    ZeroMaxChannels,
-    PrefixExceedsTotalLength,
-    CapacityExhausted,
-    InvalidRollableSize,
+    /// The seed is not 16 bytes.
     InvalidSeed,
+    /// The `prev_hash` is not 32 bytes.
     InvalidPrevHash,
+    /// `total_extranonce_len`, or the prefix given to `Sv2ExtranoncePrefix::from_wire`, exceeds
+    /// 32 bytes.
+    ExceedsMaxLength,
+    /// `max_channels` is zero.
+    ZeroMaxChannels,
+    /// The upstream prefix, the local prefix, the index and the random bytes exceed
+    /// `total_extranonce_len` together.
+    PrefixExceedsTotalLength,
+    /// Every index is held by a prefix or reserved by a dropped one.
+    CapacityExhausted,
+    /// The requested rollable extranonce size exceeds `rollable_extranonce_size`.
+    InvalidRollableSize,
+}
+
+impl From<ExtranoncePrefixError> for Sv2ExtranonceAllocatorError {
+    fn from(value: ExtranoncePrefixError) -> Self {
+        match value {
+            ExtranoncePrefixError::ExceedsMaxLength => Self::ExceedsMaxLength,
+        }
+    }
 }
 
 impl From<InnerExtranonceAllocatorError> for Sv2ExtranonceAllocatorError {

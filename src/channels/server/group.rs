@@ -38,7 +38,7 @@ impl Sv2GroupChannelServer {
     ///
     /// The tag pushed, `Sv2/<pool tag>/<miner tag>/`, is at most 75 bytes: a longer one passes
     /// here when the budget allows it, and every job the channel then builds from a template
-    /// is refused.
+    /// is refused, with `JobFactoryError` wrapping `CoinbaseTxPrefixError`.
     #[uniffi::constructor]
     pub fn new(
         group_channel_id: u32,
@@ -52,13 +52,7 @@ impl Sv2GroupChannelServer {
                 .map_err(|_| Sv2ServerGroupChannelError::ScriptSigSizeTooLarge)?,
             version_rolling_allowed,
             pool_tag_string,
-        )
-        .map_err(|e| {
-            Sv2ServerGroupChannelError::from_inner(
-                e,
-                Sv2ServerGroupChannelError::FailedToCreateGroupChannel,
-            )
-        })?;
+        )?;
         Ok(Self {
             inner: Mutex::new(inner),
         })
@@ -88,20 +82,14 @@ impl Sv2GroupChannelServer {
             version_rolling_allowed,
             pool_tag_string,
             miner_tag_string,
-        )
-        .map_err(|e| {
-            Sv2ServerGroupChannelError::from_inner(
-                e,
-                Sv2ServerGroupChannelError::FailedToCreateGroupChannel,
-            )
-        })?;
+        )?;
         Ok(Self {
             inner: Mutex::new(inner),
         })
     }
 
-    /// Adds a channel to the group. Fails if `full_extranonce_size` is not the group's, and the
-    /// channel is then not in the group.
+    /// Adds a channel to the group. `FullExtranonceSizeMismatch` if `full_extranonce_size` is
+    /// not the group's, and the channel is then not in the group.
     pub fn add_channel_id(
         &self,
         channel_id: u32,
@@ -111,13 +99,11 @@ impl Sv2GroupChannelServer {
             .inner
             .lock()
             .map_err(|_| Sv2ServerGroupChannelError::LockError)?;
-        channel
-            .add_channel_id(
-                channel_id,
-                usize::try_from(full_extranonce_size)
-                    .map_err(|_| Sv2ServerGroupChannelError::FailedToCreateGroupChannel)?,
-            )
-            .map_err(|_| Sv2ServerGroupChannelError::FailedToCreateGroupChannel)?;
+        channel.add_channel_id(
+            channel_id,
+            usize::try_from(full_extranonce_size)
+                .map_err(|_| Sv2ServerGroupChannelError::FullExtranonceSizeMismatch)?,
+        )?;
         Ok(())
     }
 
@@ -135,7 +121,8 @@ impl Sv2GroupChannelServer {
     /// At most 16 future jobs are kept: storing one more evicts the oldest, and a future
     /// template with the `template_id` of a kept future job replaces that job. A template that is not
     /// a future one requires the chain tip and replaces the active job; without a chain tip it is
-    /// `ChainTipNotSet`. `ScriptSigSizeTooLarge` if the template's `coinbase_prefix` pushes the
+    /// `ChainTipNotSet`. A template the job factory refuses is `JobFactoryError`, whose
+    /// `error` is `ScriptSigSizeTooLarge` if the template's `coinbase_prefix` pushes the
     /// coinbase `scriptSig` past its budget of 100 bytes.
     pub fn on_new_template(
         &self,
@@ -160,25 +147,18 @@ impl Sv2GroupChannelServer {
             parsers_sv2::AnyMessageOwned::TemplateDistribution(
                 parsers_sv2::TemplateDistributionOwned::NewTemplate(template),
             ) => template,
-            _ => return Err(Sv2ServerGroupChannelError::MessageIsNotNewTemplate),
+            _ => return Err(Sv2ServerGroupChannelError::MessageConversionMismatch),
         };
 
-        channel
-            .on_new_template(inner_template, coinbase_reward_outputs)
-            .map_err(|e| {
-                Sv2ServerGroupChannelError::from_inner(
-                    e,
-                    Sv2ServerGroupChannelError::FailedToProcessNewTemplate,
-                )
-            })?;
+        channel.on_new_template(inner_template, coinbase_reward_outputs)?;
         Ok(())
     }
 
     /// Activates the future job of the template the message names and updates the chain tip.
     ///
     /// With no future job kept the message is still applied: the chain tip is updated and the active
-    /// job, which commits to the previous one, is dropped. Fails if future jobs are kept but none is
-    /// of that template, leaving the chain tip untouched.
+    /// job, which commits to the previous one, is dropped. `TemplateIdNotFound` if future jobs
+    /// are kept but none is of that template, leaving the chain tip untouched.
     pub fn on_set_new_prev_hash(
         &self,
         set_new_prev_hash: SetNewPrevHashTemplateDistribution,
@@ -196,12 +176,10 @@ impl Sv2GroupChannelServer {
             parsers_sv2::AnyMessageOwned::TemplateDistribution(
                 parsers_sv2::TemplateDistributionOwned::SetNewPrevHash(set_new_prev_hash),
             ) => set_new_prev_hash,
-            _ => return Err(Sv2ServerGroupChannelError::MessageIsNotSetNewPrevHash),
+            _ => return Err(Sv2ServerGroupChannelError::MessageConversionMismatch),
         };
 
-        channel
-            .on_set_new_prev_hash(inner_set_new_prev_hash)
-            .map_err(|_| Sv2ServerGroupChannelError::FailedToProcessNewPrevHash)?;
+        channel.on_set_new_prev_hash(inner_set_new_prev_hash)?;
         Ok(())
     }
 
@@ -291,7 +269,7 @@ impl Sv2GroupChannelServer {
                 usize::try_from(full_extranonce_size)
                     .map_err(|_| Sv2ServerGroupChannelError::ScriptSigSizeTooLarge)?,
             )
-            .map_err(|_| Sv2ServerGroupChannelError::ScriptSigSizeTooLarge)
+            .map_err(Into::into)
     }
 
     pub fn get_chain_tip(&self) -> Result<Option<Sv2ChainTip>, Sv2ServerGroupChannelError> {
@@ -308,8 +286,11 @@ impl Sv2GroupChannelServer {
     /// the chain tip, is active under it and replaces the active job.
     ///
     /// Returns the job id. `ChainTipNotSet` for a job with an `ntime_start` on a group channel
-    /// without a chain tip, and `JobNtimeStartBelowChainTip` for one below the tip's. The group
-    /// channel is left unchanged on every error.
+    /// without a chain tip, `JobNtimeStartBelowChainTip` for one below the tip's, and
+    /// `JobFactoryError` with `InvalidPrebuiltCoinbase` if the bytes around the group's
+    /// extranonce slot are not a coinbase transaction. `BadPrebuiltJob` if a field does not fit
+    /// the `NewExtendedMiningJob` field it stands for. The group channel is left unchanged on
+    /// every error.
     pub fn on_prebuilt_job(&self, job: Sv2PrebuiltJob) -> Result<u32, Sv2ServerGroupChannelError> {
         let job = job
             .into_inner()
@@ -318,19 +299,14 @@ impl Sv2GroupChannelServer {
             .inner
             .lock()
             .map_err(|_| Sv2ServerGroupChannelError::LockError)?;
-        channel.on_prebuilt_job(job).map_err(|e| {
-            Sv2ServerGroupChannelError::from_inner(
-                e,
-                Sv2ServerGroupChannelError::FailedToProcessPrebuiltJob,
-            )
-        })
+        channel.on_prebuilt_job(job).map_err(Into::into)
     }
 
     /// Activates the future job `job_id` under `chain_tip`, the way `on_set_new_prev_hash`
     /// activates the job of a template. For a prebuilt job this is the only way to activate
     /// it. The previously active job and the other future jobs are dropped, and the chain tip
     /// is updated. `JobIdNotFound` if no future job carries `job_id`, leaving the group channel
-    /// unchanged.
+    /// unchanged, and `BadChainTip` if the `prev_hash` of `chain_tip` is not 32 bytes.
     pub fn activate_future_job(
         &self,
         job_id: u32,
@@ -343,12 +319,9 @@ impl Sv2GroupChannelServer {
             .inner
             .lock()
             .map_err(|_| Sv2ServerGroupChannelError::LockError)?;
-        channel.activate_future_job(job_id, chain_tip).map_err(|e| {
-            Sv2ServerGroupChannelError::from_inner(
-                e,
-                Sv2ServerGroupChannelError::FailedToProcessNewPrevHash,
-            )
-        })
+        channel
+            .activate_future_job(job_id, chain_tip)
+            .map_err(Into::into)
     }
 
     /// Returns the number of channel IDs associated with this group channel.

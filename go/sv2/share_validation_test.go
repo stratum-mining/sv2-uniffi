@@ -754,8 +754,8 @@ func TestShareValidation(t *testing.T) {
 	if err := tiplessExtended.OnNewTemplate(makeTemplate(false), templateOutputs); !errors.Is(err, sv2.ErrSv2ServerExtendedChannelErrorChainTipNotSet) {
 		t.Fatalf("expected ChainTipNotSet on an extended channel, got %v", err)
 	}
-	if err := tiplessExtended.OnNewTemplate(longPrefixTemplate, templateOutputs); !errors.Is(err, sv2.ErrSv2ServerExtendedChannelErrorScriptSigSizeTooLarge) {
-		t.Fatalf("expected ScriptSigSizeTooLarge on an extended channel, got %v", err)
+	if err := tiplessExtended.OnNewTemplate(longPrefixTemplate, templateOutputs); !wrapsError[sv2.Sv2ServerExtendedChannelErrorJobFactoryError](err, sv2.ErrSv2JobFactoryErrorScriptSigSizeTooLarge) {
+		t.Fatalf("expected JobFactoryError(ScriptSigSizeTooLarge) on an extended channel, got %v", err)
 	}
 	tiplessStandard, err := standard("test")
 	if err != nil {
@@ -765,8 +765,8 @@ func TestShareValidation(t *testing.T) {
 	if err := tiplessStandard.OnNewTemplate(makeTemplate(false), templateOutputs); !errors.Is(err, sv2.ErrSv2ServerStandardChannelErrorChainTipNotSet) {
 		t.Fatalf("expected ChainTipNotSet on a standard channel, got %v", err)
 	}
-	if err := tiplessStandard.OnNewTemplate(longPrefixTemplate, templateOutputs); !errors.Is(err, sv2.ErrSv2ServerStandardChannelErrorScriptSigSizeTooLarge) {
-		t.Fatalf("expected ScriptSigSizeTooLarge on a standard channel, got %v", err)
+	if err := tiplessStandard.OnNewTemplate(longPrefixTemplate, templateOutputs); !wrapsError[sv2.Sv2ServerStandardChannelErrorJobFactoryError](err, sv2.ErrSv2JobFactoryErrorScriptSigSizeTooLarge) {
+		t.Fatalf("expected JobFactoryError(ScriptSigSizeTooLarge) on a standard channel, got %v", err)
 	}
 	tiplessGroup, err := group("test")
 	if err != nil {
@@ -776,8 +776,8 @@ func TestShareValidation(t *testing.T) {
 	if err := tiplessGroup.OnNewTemplate(makeTemplate(false), templateOutputs); !errors.Is(err, sv2.ErrSv2ServerGroupChannelErrorChainTipNotSet) {
 		t.Fatalf("expected ChainTipNotSet on a group channel, got %v", err)
 	}
-	if err := tiplessGroup.OnNewTemplate(longPrefixTemplate, templateOutputs); !errors.Is(err, sv2.ErrSv2ServerGroupChannelErrorScriptSigSizeTooLarge) {
-		t.Fatalf("expected ScriptSigSizeTooLarge on a group channel, got %v", err)
+	if err := tiplessGroup.OnNewTemplate(longPrefixTemplate, templateOutputs); !wrapsError[sv2.Sv2ServerGroupChannelErrorJobFactoryError](err, sv2.ErrSv2JobFactoryErrorScriptSigSizeTooLarge) {
+		t.Fatalf("expected JobFactoryError(ScriptSigSizeTooLarge) on a group channel, got %v", err)
 	}
 
 	// Past jobs are kept up to max_past_jobs.
@@ -857,8 +857,8 @@ func TestShareValidation(t *testing.T) {
 	if err := unknownExtended.OnNewTemplate(makeTemplate(true), futureOutputs); err != nil {
 		t.Fatalf("OnNewTemplate failed: %v", err)
 	}
-	if err := unknownExtended.OnSetNewPrevHash(unknownTemplate); !errors.Is(err, sv2.ErrSv2ServerExtendedChannelErrorFailedToProcessNewPrevHash) {
-		t.Fatalf("expected FailedToProcessNewPrevHash on an extended channel, got %v", err)
+	if err := unknownExtended.OnSetNewPrevHash(unknownTemplate); !errors.Is(err, sv2.ErrSv2ServerExtendedChannelErrorTemplateIdNotFound) {
+		t.Fatalf("expected TemplateIdNotFound on an extended channel, got %v", err)
 	}
 	if tip, err := unknownExtended.GetChainTip(); err != nil || tip != nil {
 		t.Fatalf("a refused SetNewPrevHash set the extended chain tip: (%v, %v)", tip, err)
@@ -871,8 +871,8 @@ func TestShareValidation(t *testing.T) {
 	if err := unknownStandard.OnNewTemplate(makeTemplate(true), futureOutputs); err != nil {
 		t.Fatalf("standard OnNewTemplate failed: %v", err)
 	}
-	if err := unknownStandard.OnSetNewPrevHash(unknownTemplate); !errors.Is(err, sv2.ErrSv2ServerStandardChannelErrorFailedToProcessNewPrevHash) {
-		t.Fatalf("expected FailedToProcessNewPrevHash on a standard channel, got %v", err)
+	if err := unknownStandard.OnSetNewPrevHash(unknownTemplate); !errors.Is(err, sv2.ErrSv2ServerStandardChannelErrorTemplateIdNotFound) {
+		t.Fatalf("expected TemplateIdNotFound on a standard channel, got %v", err)
 	}
 	if tip, err := unknownStandard.GetChainTip(); err != nil || tip != nil {
 		t.Fatalf("a refused SetNewPrevHash set the standard chain tip: (%v, %v)", tip, err)
@@ -885,16 +885,16 @@ func TestShareValidation(t *testing.T) {
 	if err := unknownGroup.OnNewTemplate(makeTemplate(true), futureOutputs); err != nil {
 		t.Fatalf("group OnNewTemplate failed: %v", err)
 	}
-	if err := unknownGroup.OnSetNewPrevHash(unknownTemplate); !errors.Is(err, sv2.ErrSv2ServerGroupChannelErrorFailedToProcessNewPrevHash) {
-		t.Fatalf("expected FailedToProcessNewPrevHash on a group channel, got %v", err)
+	if err := unknownGroup.OnSetNewPrevHash(unknownTemplate); !errors.Is(err, sv2.ErrSv2ServerGroupChannelErrorTemplateIdNotFound) {
+		t.Fatalf("expected TemplateIdNotFound on a group channel, got %v", err)
 	}
 	if tip, err := unknownGroup.GetChainTip(); err != nil || tip != nil {
 		t.Fatalf("a refused SetNewPrevHash set the group chain tip: (%v, %v)", tip, err)
 	}
 
 	// A channel of another full extranonce size is not added to a group.
-	if err := unknownGroup.AddChannelId(5, 23); !errors.Is(err, sv2.ErrSv2ServerGroupChannelErrorFailedToCreateGroupChannel) {
-		t.Fatalf("expected FailedToCreateGroupChannel for another full extranonce size, got %v", err)
+	if err := unknownGroup.AddChannelId(5, 23); !errors.Is(err, sv2.ErrSv2ServerGroupChannelErrorFullExtranonceSizeMismatch) {
+		t.Fatalf("expected FullExtranonceSizeMismatch for another full extranonce size, got %v", err)
 	}
 	if has, err := unknownGroup.HasChannelId(5); err != nil || has {
 		t.Fatalf("HasChannelId(5) after a refused AddChannelId = (%v, %v), want (false, nil)", has, err)
@@ -996,8 +996,8 @@ func TestShareValidation(t *testing.T) {
 		t.Fatalf("OnSetCustomMiningJob with a 2 byte coinbase prefix failed: %v", err)
 	}
 	customJob.CoinbasePrefix = repeatedByte(0x00, 90)
-	if _, err := custom.OnSetCustomMiningJob(customJob); !errors.Is(err, sv2.ErrSv2ServerExtendedChannelErrorScriptSigSizeTooLarge) {
-		t.Fatalf("expected ScriptSigSizeTooLarge for a 90 byte coinbase prefix, got %v", err)
+	if _, err := custom.OnSetCustomMiningJob(customJob); !wrapsError[sv2.Sv2ServerExtendedChannelErrorJobFactoryError](err, sv2.ErrSv2JobFactoryErrorScriptSigSizeTooLarge) {
+		t.Fatalf("expected JobFactoryError(ScriptSigSizeTooLarge) for a 90 byte coinbase prefix, got %v", err)
 	}
 
 	// A custom job goes stale when the chain tip moves, and a share on it is told so.
@@ -1095,8 +1095,8 @@ func TestShareValidation(t *testing.T) {
 	}
 	longTagged := taggedGroup(70)
 	defer longTagged.Destroy()
-	if err := longTagged.OnNewTemplate(shortPrefixTemplate, groupOutputs); !errors.Is(err, sv2.ErrSv2ServerGroupChannelErrorFailedToProcessNewTemplate) {
-		t.Fatalf("expected FailedToProcessNewTemplate on a group whose tag is longer than a push of 75 bytes, got %v", err)
+	if err := longTagged.OnNewTemplate(shortPrefixTemplate, groupOutputs); !wrapsError[sv2.Sv2ServerGroupChannelErrorJobFactoryError](err, sv2.ErrSv2JobFactoryErrorCoinbaseTxPrefixError) {
+		t.Fatalf("expected JobFactoryError(CoinbaseTxPrefixError) on a group whose tag is longer than a push of 75 bytes, got %v", err)
 	}
 
 	acceptsOneOf200 := func(on *sv2.Sv2ExtendedChannelServer, job uint32) bool {
@@ -1123,8 +1123,8 @@ func TestShareValidation(t *testing.T) {
 	}
 	unknownOnOtherTip := setNewPrevHashOn(otherPrevHashBytes(), channelsNbits)
 	unknownOnOtherTip.TemplateId = 99
-	if err := kept.OnSetNewPrevHash(unknownOnOtherTip); !errors.Is(err, sv2.ErrSv2ServerExtendedChannelErrorFailedToProcessNewPrevHash) {
-		t.Fatalf("expected FailedToProcessNewPrevHash with an active job, got %v", err)
+	if err := kept.OnSetNewPrevHash(unknownOnOtherTip); !errors.Is(err, sv2.ErrSv2ServerExtendedChannelErrorTemplateIdNotFound) {
+		t.Fatalf("expected TemplateIdNotFound with an active job, got %v", err)
 	}
 	if tip, err := kept.GetChainTip(); err != nil || tip == nil || !bytes.Equal(tip.PrevHash, prevHashBytes()) {
 		t.Fatalf("a refused SetNewPrevHash changed the chain tip: (%v, %v)", tip, err)
@@ -1205,8 +1205,8 @@ func TestShareValidation(t *testing.T) {
 		t.Fatalf("NewSv2StandardChannelServer failed: %v", err)
 	}
 	defer customRefusingStandard.Destroy()
-	if err := customRefusingStandard.OnGroupChannelJob(customActive); !errors.Is(err, sv2.ErrSv2ServerStandardChannelErrorInvalidJobOrigin) {
-		t.Fatalf("expected InvalidJobOrigin for a custom job handed to a standard channel, got %v", err)
+	if err := customRefusingStandard.OnGroupChannelJob(customActive); !wrapsError[sv2.Sv2ServerStandardChannelErrorStandardJobError](err, sv2.ErrSv2StandardJobErrorInvalidJobOrigin) {
+		t.Fatalf("expected StandardJobError(InvalidJobOrigin) for a custom job handed to a standard channel, got %v", err)
 	}
 
 	customRefusingExtended := mustExtended(nil)
@@ -1226,8 +1226,8 @@ func TestShareValidation(t *testing.T) {
 		t.Fatalf("NewSv2StandardChannelServer failed: %v", err)
 	}
 	defer otherSizeStandard.Destroy()
-	if err := otherSizeStandard.OnGroupChannelJob(keptActive); !errors.Is(err, sv2.ErrSv2ServerStandardChannelErrorFailedToCalculateMerkleRoot) {
-		t.Fatalf("expected FailedToCalculateMerkleRoot for a job of another full extranonce size, got %v", err)
+	if err := otherSizeStandard.OnGroupChannelJob(keptActive); !wrapsError[sv2.Sv2ServerStandardChannelErrorStandardJobError](err, sv2.ErrSv2StandardJobErrorFailedToCalculateMerkleRoot) {
+		t.Fatalf("expected StandardJobError(FailedToCalculateMerkleRoot) for a job of another full extranonce size, got %v", err)
 	}
 
 	// activeJobID returns the id of the channel's active job.
@@ -1564,8 +1564,8 @@ func TestShareValidation(t *testing.T) {
 		}
 		_, err = sv2.NewSv2ExtendedChannelServer(1, "test", ratePrefix, easyTarget(), 1.0, true, 20, 2, rate, "test", nil)
 		ratePrefix.Destroy()
-		if !errors.Is(err, sv2.ErrSv2ServerExtendedChannelErrorInvalidNominalHashrate) {
-			t.Fatalf("expected InvalidNominalHashrate for an extended channel at a share rate of %v, got %v", rate, err)
+		if !hasErrorCode[sv2.Sv2ServerExtendedChannelErrorOpenChannelInvalidNominalHashrate](err, "invalid-nominal-hashrate") {
+			t.Fatalf("expected OpenChannelInvalidNominalHashrate for an extended channel at a share rate of %v, got %v", rate, err)
 		}
 		standardRatePrefix, err := standardAllocator.AllocateStandard()
 		if err != nil {
@@ -1573,8 +1573,8 @@ func TestShareValidation(t *testing.T) {
 		}
 		_, err = sv2.NewSv2StandardChannelServer(2, "test", standardRatePrefix, easyTarget(), 1.0, 2, rate, "test", nil)
 		standardRatePrefix.Destroy()
-		if !errors.Is(err, sv2.ErrSv2ServerStandardChannelErrorInvalidNominalHashrate) {
-			t.Fatalf("expected InvalidNominalHashrate for a standard channel at a share rate of %v, got %v", rate, err)
+		if !hasErrorCode[sv2.Sv2ServerStandardChannelErrorOpenChannelInvalidNominalHashrate](err, "invalid-nominal-hashrate") {
+			t.Fatalf("expected OpenChannelInvalidNominalHashrate for a standard channel at a share rate of %v, got %v", rate, err)
 		}
 	}
 
