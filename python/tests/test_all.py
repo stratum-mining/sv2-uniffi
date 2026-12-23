@@ -16,6 +16,7 @@ from test_extranonce_allocator import test_extranonce_allocator
 from test_share_accounting import test_share_accounting
 from test_certificates import test_certificates
 from test_server_channels import test_server_channels
+from test_share_validation import test_share_validation
 
 def run_all_tests():
     """Run all tests and report results."""
@@ -66,8 +67,12 @@ def run_all_tests():
     print("\n10. Server Channels Test:")
     results.append(test_server_channels())
 
-    # Test 11: Self-contained Python examples
-    print("\n11. Example Smoke Tests:")
+    # Test 11: Share validation
+    print("\n11. Share Validation Test:")
+    results.append(test_share_validation())
+
+    # Test 12: Self-contained Python examples
+    print("\n12. Example Smoke Tests:")
     results.append(test_examples())
     
     # Summary
