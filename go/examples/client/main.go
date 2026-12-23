@@ -119,7 +119,7 @@ func performHandshake(conn net.Conn, initiator *sv2.Sv2CodecState) error {
 	if _, err := io.ReadFull(conn, responderFrame); err != nil {
 		return fmt.Errorf("read responder frame: %w", err)
 	}
-	if err := initiator.Step2(responderFrame); err != nil {
+	if _, err := initiator.Step2(responderFrame); err != nil {
 		return fmt.Errorf("step 2: %w", err)
 	}
 	return nil

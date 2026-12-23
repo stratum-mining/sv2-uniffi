@@ -72,6 +72,9 @@ func main() {
 // handleClient runs the handshake and then answers messages until the client
 // disconnects.
 func handleClient(conn net.Conn) error {
+	// Signing the certificate here keeps the example short: a server outside
+	// development holds a static key and a certificate issued elsewhere, see
+	// Sv2CodecStateNewResponder.
 	responder, err := sv2.Sv2CodecStateNewResponderWithAuthority(authorityPrivateKey, certValiditySecs)
 	if err != nil {
 		return fmt.Errorf("create responder: %w", err)
