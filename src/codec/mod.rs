@@ -1,3 +1,4 @@
+mod certificate;
 mod decoder;
 mod encoder;
 mod error;

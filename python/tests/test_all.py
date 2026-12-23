@@ -14,6 +14,7 @@ from test_extended_channel_server import test_extended_channel_server
 from test_examples import test_examples
 from test_extranonce_allocator import test_extranonce_allocator
 from test_share_accounting import test_share_accounting
+from test_certificates import test_certificates
 
 def run_all_tests():
     """Run all tests and report results."""
@@ -56,8 +57,12 @@ def run_all_tests():
     print("\n8. Share Accounting Test:")
     results.append(test_share_accounting())
 
-    # Test 9: Self-contained Python examples
-    print("\n9. Example Smoke Tests:")
+    # Test 9: Certificates
+    print("\n9. Certificate Test:")
+    results.append(test_certificates())
+
+    # Test 10: Self-contained Python examples
+    print("\n10. Example Smoke Tests:")
     results.append(test_examples())
     
     # Summary

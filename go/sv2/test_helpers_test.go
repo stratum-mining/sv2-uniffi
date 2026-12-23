@@ -95,7 +95,7 @@ func completeHandshake(t *testing.T) *completedHandshake {
 		t.Fatal("handshake Step1 returned an empty frame")
 	}
 
-	if err := initiator.Step2(step1Frame); err != nil {
+	if _, err := initiator.Step2(step1Frame); err != nil {
 		initiator.Destroy()
 		responder.Destroy()
 		t.Fatalf("Step2 failed: %v", err)

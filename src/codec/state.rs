@@ -3,11 +3,12 @@ use noise_sv2::{
     Initiator, Responder, ELLSWIFT_ENCODING_SIZE, INITIATOR_EXPECTED_HANDSHAKE_MESSAGE_SIZE,
 };
 
-use secp256k1::{Keypair, Secp256k1};
-
 use std::{convert::TryInto, mem, sync::Mutex};
 
-use crate::codec::error::Sv2CodecError;
+use crate::codec::{
+    certificate::{keypair, signature_noise_message, Sv2Certificate},
+    error::Sv2CodecError,
+};
 
 /// The phase a Noise session is in.
 ///
@@ -46,20 +47,41 @@ impl Sv2CodecState {
         })
     }
 
+    /// Creates a responder that presents the static key `static_priv_key` and `certificate`
+    /// (74 bytes, from `sv2_certificate_sign`).
+    ///
+    /// The certificate is not checked here: one issued for another static key or by another
+    /// authority, or one outside its validity window, is sent as is and refused by every
+    /// initiator. `sv2_certificate_verify` tells ahead of any handshake.
+    #[uniffi::constructor]
+    pub fn new_responder(
+        static_priv_key: Vec<u8>,
+        certificate: Vec<u8>,
+    ) -> Result<Self, Sv2CodecError> {
+        let certificate =
+            signature_noise_message(certificate).map_err(|_| Sv2CodecError::BadCertificate)?;
+        let mut static_key = keypair(&static_priv_key).map_err(|_| Sv2CodecError::BadKey)?;
+        let responder = Responder::from_certificate(static_key, certificate);
+        // the responder holds its own copy
+        static_key.non_secure_erase();
+        Ok(Self {
+            inner: Mutex::new(InnerCodecState::Responder(Handshake::responder(responder))),
+        })
+    }
+
     /// Creates a responder that makes its own static key and signs its certificate here, with
     /// the authority secret key, valid from now for `cert_validity_secs`.
     ///
     /// For development and testing: a server that calls this holds the authority secret key,
     /// which is what every client pins and cannot be revoked, and its static key cannot be
-    /// certified ahead of time.
+    /// certified ahead of time. A server outside those holds a static key and a certificate
+    /// issued elsewhere, see `new_responder`.
     #[uniffi::constructor]
     pub fn new_responder_with_authority(
         authority_priv_key: Vec<u8>,
         cert_validity_secs: u32,
     ) -> Result<Self, Sv2CodecError> {
-        let mut authority =
-            Keypair::from_seckey_slice(&Secp256k1::signing_only(), &authority_priv_key)
-                .map_err(|_| Sv2CodecError::BadKey)?;
+        let mut authority = keypair(&authority_priv_key).map_err(|_| Sv2CodecError::BadKey)?;
         let responder = Responder::new(authority, cert_validity_secs);
         // the responder erased the copy it was given, this one is ours to erase
         authority.non_secure_erase();
@@ -109,21 +131,35 @@ impl Sv2CodecState {
         }
     }
 
-    /// Consumes the responder's reply, whose certificate is verified with the authority key the
-    /// initiator was created with, at the current system time. On success the session is in
-    /// transport mode.
-    pub fn step_2(&self, responder_frame: Vec<u8>) -> Result<(), Sv2CodecError> {
+    /// Consumes the responder's reply. Its certificate is verified with the authority key the
+    /// initiator was created with, at the current system time, as `sv2_certificate_verify`
+    /// does: `InvalidCertificate` means the responder was not authenticated, and why.
+    ///
+    /// On success the session is in transport mode, and the certificate that was accepted is
+    /// returned, to log or to tell when it runs out.
+    pub fn step_2(&self, responder_frame: Vec<u8>) -> Result<Sv2Certificate, Sv2CodecError> {
         let responder_frame: [u8; INITIATOR_EXPECTED_HANDSHAKE_MESSAGE_SIZE] = responder_frame
             .try_into()
             .map_err(|_| Sv2CodecError::BadResponderFrame)?;
         let mut state = self.inner.lock().map_err(|_| Sv2CodecError::LockError)?;
         match mem::replace(&mut *state, InnerCodecState::Closed) {
             InnerCodecState::InitiatorSent(handshake) => {
-                let (transport, _certificate) = handshake
-                    .step_2(responder_frame)
-                    .map_err(|_| Sv2CodecError::FailedHandshakeStep2)?;
+                let (transport, certificate) =
+                    handshake.step_2(responder_frame).map_err(|e| match e {
+                        codec_sv2::Error::NoiseSv2Error(noise_sv2::Error::InvalidCertificate {
+                            signature_noise_message,
+                            reason,
+                        }) => Sv2CodecError::InvalidCertificate {
+                            certificate: <[u8; noise_sv2::SIGNATURE_NOISE_MESSAGE_SIZE]>::from(
+                                signature_noise_message,
+                            )
+                            .to_vec(),
+                            error: reason.into(),
+                        },
+                        _ => Sv2CodecError::FailedHandshakeStep2,
+                    })?;
                 *state = InnerCodecState::transport(transport);
-                Ok(())
+                Ok(certificate.into())
             }
             other => {
                 *state = other;

@@ -306,6 +306,9 @@ void handle_client(TcpSocket client_socket, sockaddr_in client_address) {
 
         constexpr std::uint32_t cert_validity_secs = 86400;
 
+        // Signing the certificate here keeps the example short: a server outside
+        // development holds a static key and a certificate issued elsewhere, see
+        // Sv2CodecState::new_responder.
         auto responder = sv2::Sv2CodecState::new_responder_with_authority(
             authority_priv_key,
             cert_validity_secs

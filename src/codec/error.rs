@@ -1,3 +1,4 @@
+use crate::codec::certificate::Sv2CertificateError;
 use crate::messages::error::Sv2MessageError;
 use std::fmt::Display;
 
@@ -11,6 +12,14 @@ pub enum Sv2CodecError {
     FailedHandshakeStep2,
     BadInitiatorFrame,
     BadResponderFrame,
+    BadCertificate,
+    /// The initiator refused the responder's certificate in step 2: the responder was not
+    /// authenticated, and why. `certificate` is what the responder sent, in the form
+    /// `sv2_certificate_verify` takes.
+    InvalidCertificate {
+        certificate: Vec<u8>,
+        error: Sv2CertificateError,
+    },
     FailedToConvertMessageToFrame,
     /// The handshake is not complete, or a step of it failed: there is no session to encode or
     /// decode with.
