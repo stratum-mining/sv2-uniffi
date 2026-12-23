@@ -69,6 +69,9 @@ Or run individual test binaries directly from the build directory, for example:
 ./build/sv2cpp_test_handshake
 ./build/sv2cpp_test_encoding_decoding
 ./build/sv2cpp_test_extranonce_allocator
+./build/sv2cpp_test_job_factory
+./build/sv2cpp_test_channel_utilities
+./build/sv2cpp_test_message_utilities
 ```
 
 ## Run examples
