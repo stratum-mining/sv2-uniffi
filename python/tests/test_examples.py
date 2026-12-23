@@ -27,10 +27,12 @@ def test_examples():
             main as bootstrap_standard_group_main,
         )
         from examples.extranonce_allocator_example import main as extranonce_allocator_main
+        from examples.client_channel_example import main as client_channel_main
 
         extranonce_allocator_main()
         bootstrap_extended_main()
         bootstrap_standard_group_main()
+        client_channel_main()
 
         print("✓ Example smoke tests passed")
         return True
