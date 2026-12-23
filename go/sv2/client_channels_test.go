@@ -682,11 +682,11 @@ func TestClientChannels(t *testing.T) {
 	must(broken.SetChainTip(tip(prevHashBytes())))
 	for _, unstrippable := range []struct {
 		coinbaseTxPrefix []byte
-		reason           sv2.Sv2StripBip141Error
+		reason           error
 	}{
-		{[]byte{0x02, 0x00, 0x00}, sv2.Sv2StripBip141ErrorFailedToDeserializeCoinbaseInputs},
-		{[]byte{0x02, 0x00, 0x00, 0x00, 0x00, 0x02, 0x01}, sv2.Sv2StripBip141ErrorUnsupportedBip141Flag},
-		{[]byte{0x02, 0x00, 0x00, 0x00, 0x00, 0x01, 0x02}, sv2.Sv2StripBip141ErrorUnexpectedInputCount},
+		{[]byte{0x02, 0x00, 0x00}, sv2.ErrSv2StripBip141ErrorFailedToDeserializeCoinbaseInputs},
+		{[]byte{0x02, 0x00, 0x00, 0x00, 0x00, 0x02, 0x01}, sv2.ErrSv2StripBip141ErrorUnsupportedBip141Flag},
+		{[]byte{0x02, 0x00, 0x00, 0x00, 0x00, 0x01, 0x02}, sv2.ErrSv2StripBip141ErrorUnexpectedInputCount},
 	} {
 		err := broken.OnNewExtendedMiningJob(withCoinbase(unstrippable.coinbaseTxPrefix, repeatedByte(0x00, 4)))
 		if err == nil {
@@ -696,8 +696,12 @@ func TestClientChannels(t *testing.T) {
 		if !errors.As(err, &failed) {
 			t.Fatal(err)
 		}
-		if failed.Error_ != unstrippable.reason {
+		if !errors.Is(failed.Error_, unstrippable.reason) {
 			t.Fatalf("a coinbase that cannot be stripped was refused as %v", failed.Error_)
+		}
+		var unsupported *sv2.Sv2StripBip141ErrorUnsupportedBip141Flag
+		if errors.As(failed.Error_, &unsupported) && unsupported.Flag != 2 {
+			t.Fatal("the refusal of a BIP141 flag does not carry the flag")
 		}
 	}
 	err = broken.OnNewExtendedMiningJob(withCoinbase([]byte{0x02, 0x00, 0x00, 0x00, 0x00, 0x01, 0x01}, repeatedByte(0x00, 3)))
@@ -708,7 +712,7 @@ func TestClientChannels(t *testing.T) {
 	if !errors.As(err, &shortSuffix) {
 		t.Fatal(err)
 	}
-	if shortSuffix.Error_ != sv2.Sv2StripBip141ErrorFailedToDeserializeCoinbaseLockTime {
+	if !errors.Is(shortSuffix.Error_, sv2.ErrSv2StripBip141ErrorFailedToDeserializeCoinbaseLockTime) {
 		t.Fatalf("a coinbase with a suffix of 3 bytes was refused as %v", shortSuffix.Error_)
 	}
 	if val(broken.GetActiveJob()) != nil {

@@ -346,7 +346,7 @@ int main() {
         namespace std_err = sv2::sv2_client_standard_channel_error;
         namespace server_ext_err = sv2::sv2_server_extended_channel_error;
         namespace server_std_err = sv2::sv2_server_standard_channel_error;
-        using Strip = sv2::Sv2StripBip141Error;
+        namespace strip_err = sv2::sv2_strip_bip141_error;
 
         auto extended_allocator = sv2::Sv2ExtranonceAllocator::init({0xff}, 22, 256, 0, random_seed());
         auto standard_allocator = sv2::Sv2ExtranonceAllocator::init({0xff}, 22, 256, 0, random_seed());
@@ -898,10 +898,28 @@ int main() {
 
         auto broken = extended_client(prefix);
         broken->set_chain_tip(tip());
-        const std::vector<std::pair<Bytes, Strip>> unstrippable = {
-            {{0x02, 0x00, 0x00}, Strip::kFailedToDeserializeCoinbaseInputs},
-            {{0x02, 0x00, 0x00, 0x00, 0x00, 0x02, 0x01}, Strip::kUnsupportedBip141Flag},
-            {{0x02, 0x00, 0x00, 0x00, 0x00, 0x01, 0x02}, Strip::kUnexpectedInputCount},
+        // Each reason is told from the others by the type `throw_underlying` throws.
+        const auto strip_reason = [](const ext_err::FailedToTryToStripBip141 &e) -> std::string {
+            try {
+                e.error->throw_underlying();
+            } catch (const strip_err::FailedToDeserializeCoinbaseInputs &) {
+                return "FailedToDeserializeCoinbaseInputs";
+            } catch (const strip_err::UnsupportedBip141Flag &flag) {
+                require(flag.flag == 2, "the refusal of a BIP141 flag does not carry the flag");
+                return "UnsupportedBip141Flag";
+            } catch (const strip_err::UnexpectedInputCount &) {
+                return "UnexpectedInputCount";
+            } catch (const strip_err::FailedToDeserializeCoinbaseLockTime &) {
+                return "FailedToDeserializeCoinbaseLockTime";
+            } catch (const sv2::Sv2StripBip141Error &other) {
+                return other.what();
+            }
+            return "";
+        };
+        const std::vector<std::pair<Bytes, std::string>> unstrippable = {
+            {{0x02, 0x00, 0x00}, "FailedToDeserializeCoinbaseInputs"},
+            {{0x02, 0x00, 0x00, 0x00, 0x00, 0x02, 0x01}, "UnsupportedBip141Flag"},
+            {{0x02, 0x00, 0x00, 0x00, 0x00, 0x01, 0x02}, "UnexpectedInputCount"},
         };
         for (const auto &[coinbase_tx_prefix, reason] : unstrippable) {
             bool refused = false;
@@ -909,9 +927,8 @@ int main() {
                 broken->on_new_extended_mining_job(with_coinbase(coinbase_tx_prefix));
             } catch (const ext_err::FailedToTryToStripBip141 &e) {
                 require(
-                    e.error == reason,
-                    "a coinbase that cannot be stripped was refused as " +
-                        std::to_string(static_cast<int32_t>(e.error))
+                    strip_reason(e) == reason,
+                    "a coinbase that cannot be stripped was refused as " + strip_reason(e)
                 );
                 refused = true;
             }
@@ -925,9 +942,8 @@ int main() {
                 );
             } catch (const ext_err::FailedToTryToStripBip141 &e) {
                 require(
-                    e.error == Strip::kFailedToDeserializeCoinbaseLockTime,
-                    "a coinbase with a suffix of 3 bytes was refused as " +
-                        std::to_string(static_cast<int32_t>(e.error))
+                    strip_reason(e) == "FailedToDeserializeCoinbaseLockTime",
+                    "a coinbase with a suffix of 3 bytes was refused as " + strip_reason(e)
                 );
                 refused = true;
             }
