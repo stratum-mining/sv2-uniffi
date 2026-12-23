@@ -1,3 +1,4 @@
+use bitcoin::hashes::{sha256d::Hash, Hash as _};
 use channels_sv2::server::share_accounting::{
     ShareAccounting as InnerShareAccounting, ShareValidationError as InnerShareValidationError,
     ShareValidationResult as InnerShareValidationResult,
@@ -42,6 +43,13 @@ impl Display for ShareValidationError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{:?}", self)
     }
+}
+
+/// The shares a channel refused with one `SubmitShares.Error` code.
+#[derive(uniffi::Record)]
+pub struct RejectedShares {
+    pub error_code: String,
+    pub count: u32,
 }
 
 impl From<InnerShareValidationResult> for ShareValidationResult {
@@ -128,6 +136,42 @@ impl ShareAccounting {
 
     pub fn get_best_diff(&self) -> f64 {
         self.inner.get_best_diff()
+    }
+
+    /// The shares the channel refused, by `SubmitShares.Error` code.
+    pub fn get_rejected_shares(&self) -> Vec<RejectedShares> {
+        self.inner
+            .get_rejected_shares()
+            .map(|(error_code, count)| RejectedShares {
+                error_code: error_code.to_string(),
+                count,
+            })
+            .collect()
+    }
+
+    /// The total number of shares the channel refused with a `SubmitShares.Error` code.
+    pub fn get_rejected_shares_count(&self) -> u32 {
+        self.inner.get_rejected_shares_count()
+    }
+
+    pub fn get_rejected_shares_error_count(&self, error_code: String) -> u32 {
+        self.inner.get_rejected_shares_error_count(&error_code)
+    }
+
+    /// Whether the channel remembers as many accepted shares as its budget allows, from when
+    /// share validation fails with `SeenSharesBudgetExhausted`.
+    pub fn is_seen_shares_budget_exhausted(&self) -> bool {
+        self.inner.is_seen_shares_budget_exhausted()
+    }
+
+    /// Whether a share of this hash (32 bytes, as `validate_share` returns it) was accepted
+    /// under the current `prev_hash`. The shares accepted under the `prev_hash`es the channel
+    /// left are kept aside, and looked up again once it returns to theirs. A hash that is not
+    /// 32 bytes was never accepted, so the answer for one is `false`.
+    pub fn is_share_seen(&self, share_hash: Vec<u8>) -> bool {
+        Hash::from_slice(&share_hash)
+            .map(|share_hash| self.inner.is_share_seen(share_hash))
+            .unwrap_or(false)
     }
 
     pub fn get_blocks_found(&self) -> u32 {

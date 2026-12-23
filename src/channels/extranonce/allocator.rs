@@ -193,7 +193,8 @@ impl Sv2ExtranonceAllocator {
     /// rollable size are kept, so `total_extranonce_len` grows or shrinks with the upstream
     /// prefix. The allocator is left unchanged if the full extranonce would exceed 32 bytes.
     ///
-    /// Prefixes already allocated are not modified. The application coordinates the whole transition:
+    /// Prefixes already allocated are not modified: update each live channel through its
+    /// `set_upstream_extranonce_prefix`. The application coordinates the whole transition:
     /// validate the new layout for the allocator and every live channel before changing any of
     /// them, then update the allocator, the channels and the group channel size where there is
     /// one, and only then send `SetExtranoncePrefix` downstream.
@@ -263,6 +264,35 @@ impl Sv2ExtranonceAllocator {
             .map_err(|_| Sv2ExtranonceAllocatorError::LockError)?;
         Ok(inner.max_channels())
     }
+}
+
+/// Returns the maximum number of accepted-share hashes retained for duplicate detection, given
+/// a server channel's expected share rate:
+///
+/// ```text
+/// budget = clamp(expected_shares_per_minute × worst_case_tip_minutes × seen_shares_margin,
+///                min_seen_shares_cap, max_seen_shares_cap)
+/// ```
+///
+/// with the four constants as `sv2_channels_constants` has them.
+///
+/// The budget covers the hashes of the current chain tip and of the `past_prev_hashes` tips
+/// left before it, taken together: once a channel remembers that many, share validation
+/// fails with `SeenSharesBudgetExhausted`, signalling the application to close the channel.
+/// This assumes mainnet-like block cadence: on networks where those tips together can span
+/// more than about 20 hours (regtest, an idle CI chain), an honest channel can walk into the
+/// budget, so such setups should raise the configured rate or treat the resulting channel
+/// closure as expected.
+///
+/// Only server channels derive a budget; a client channel bounds what it remembers at
+/// `client_max_seen_shares` and evicts the oldest first.
+///
+/// The channel constructors take the rate as a 32-bit float and widen it, so the budget of
+/// a channel is this function at that widened value, which can differ from this function at
+/// the 64-bit value the 32-bit one was rounded from.
+#[uniffi::export]
+pub fn sv2_seen_shares_budget(expected_shares_per_minute: f64) -> u64 {
+    channels_sv2::seen_shares_budget(expected_shares_per_minute) as u64
 }
 
 #[uniffi::export]

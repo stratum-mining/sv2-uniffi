@@ -58,6 +58,51 @@ impl Sv2StandardJob {
             .ok_or(Sv2StandardJobError::MessageIsNotNewTemplate)
     }
 
+    /// The `ntime_start` of the job, unset while it is a future job.
+    pub fn get_ntime_start(&self) -> Result<Option<u32>, Sv2StandardJobError> {
+        let inner = self
+            .inner
+            .lock()
+            .map_err(|_| Sv2StandardJobError::LockError)?;
+        Ok(inner.get_ntime_start())
+    }
+
+    /// Returns the block version of the job.
+    pub fn get_version(&self) -> Result<u32, Sv2StandardJobError> {
+        let inner = self
+            .inner
+            .lock()
+            .map_err(|_| Sv2StandardJobError::LockError)?;
+        Ok(inner.get_version())
+    }
+
+    /// The coinbase bytes before the extranonce prefix.
+    pub fn get_coinbase_tx_prefix(&self) -> Result<Vec<u8>, Sv2StandardJobError> {
+        let inner = self
+            .inner
+            .lock()
+            .map_err(|_| Sv2StandardJobError::LockError)?;
+        Ok(inner.get_coinbase_tx_prefix().to_vec())
+    }
+
+    /// The coinbase bytes after the extranonce prefix.
+    pub fn get_coinbase_tx_suffix(&self) -> Result<Vec<u8>, Sv2StandardJobError> {
+        let inner = self
+            .inner
+            .lock()
+            .map_err(|_| Sv2StandardJobError::LockError)?;
+        Ok(inner.get_coinbase_tx_suffix().to_vec())
+    }
+
+    /// The merkle root of the job.
+    pub fn get_merkle_root(&self) -> Result<Vec<u8>, Sv2StandardJobError> {
+        let inner = self
+            .inner
+            .lock()
+            .map_err(|_| Sv2StandardJobError::LockError)?;
+        Ok(inner.get_merkle_root().as_bytes().to_vec())
+    }
+
     pub fn get_extranonce_prefix(&self) -> Result<Vec<u8>, Sv2StandardJobError> {
         let inner = self
             .inner

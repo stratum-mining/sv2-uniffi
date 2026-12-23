@@ -42,9 +42,14 @@ pub enum Sv2ServerExtendedChannelError {
     },
     FailedToGetActiveJob,
     ScriptSigSizeTooLarge,
+    /// No future job carries the job id.
+    JobIdNotFound,
     ChainTipNotSet,
     /// An active job carries an `ntime_start` below the chain tip's.
     JobNtimeStartBelowChainTip,
+    BadChainTip,
+    BadPrebuiltJob,
+    FailedToProcessPrebuiltJob,
 }
 
 impl Display for Sv2ServerExtendedChannelError {
@@ -85,9 +90,14 @@ pub enum Sv2ServerStandardChannelError {
     /// The merkle root of a group job could not be computed for this channel.
     FailedToCalculateMerkleRoot,
     ScriptSigSizeTooLarge,
+    /// No future job carries the job id.
+    JobIdNotFound,
     ChainTipNotSet,
     /// An active job carries an `ntime_start` below the chain tip's.
     JobNtimeStartBelowChainTip,
+    BadChainTip,
+    BadPrebuiltJob,
+    FailedToProcessPrebuiltJob,
 }
 
 impl Display for Sv2ServerStandardChannelError {
@@ -110,9 +120,14 @@ pub enum Sv2ServerGroupChannelError {
     },
     FailedToProcessNewPrevHash,
     ScriptSigSizeTooLarge,
+    /// No future job carries the job id.
+    JobIdNotFound,
     ChainTipNotSet,
     /// An active job carries an `ntime_start` below the chain tip's.
     JobNtimeStartBelowChainTip,
+    BadChainTip,
+    BadPrebuiltJob,
+    FailedToProcessPrebuiltJob,
 }
 
 impl Display for Sv2ServerGroupChannelError {
@@ -125,6 +140,7 @@ impl Sv2ServerExtendedChannelError {
     /// Maps the errors a crate documents on several functions, and `fallback` for the rest.
     pub(crate) fn from_inner(error: ExtendedChannelError, fallback: Self) -> Self {
         match error {
+            ExtendedChannelError::JobIdNotFound => Self::JobIdNotFound,
             ExtendedChannelError::InvalidJobOrigin => Self::InvalidJobOrigin,
             ExtendedChannelError::ChainTipNotSet => Self::ChainTipNotSet,
             ExtendedChannelError::JobNtimeStartBelowChainTip => Self::JobNtimeStartBelowChainTip,
@@ -155,6 +171,7 @@ impl Sv2ServerStandardChannelError {
     /// Maps the errors a crate documents on several functions, and `fallback` for the rest.
     pub(crate) fn from_inner(error: StandardChannelError, fallback: Self) -> Self {
         match error {
+            StandardChannelError::JobIdNotFound => Self::JobIdNotFound,
             StandardChannelError::StandardJobError(StandardJobError::InvalidJobOrigin) => {
                 Self::InvalidJobOrigin
             }
@@ -184,6 +201,7 @@ impl Sv2ServerGroupChannelError {
     /// Maps the errors a crate documents on several functions, and `fallback` for the rest.
     pub(crate) fn from_inner(error: GroupChannelError, fallback: Self) -> Self {
         match error {
+            GroupChannelError::JobIdNotFound => Self::JobIdNotFound,
             GroupChannelError::ChainTipNotSet => Self::ChainTipNotSet,
             GroupChannelError::JobNtimeStartBelowChainTip => Self::JobNtimeStartBelowChainTip,
             GroupChannelError::ScriptSigSizeTooLarge
