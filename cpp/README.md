@@ -79,6 +79,7 @@ Example binaries are generated with the `sv2cpp_example_` prefix:
 ./build/sv2cpp_example_extranonce_allocator_example
 ./build/sv2cpp_example_bootstrap_extended_channel_server_example
 ./build/sv2cpp_example_bootstrap_standard_channel_server_example
+./build/sv2cpp_example_client_channel_example
 ./build/sv2cpp_example_template_distribution_example
 ./build/sv2cpp_example_server_example
 ./build/sv2cpp_example_client_example
