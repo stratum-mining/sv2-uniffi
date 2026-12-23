@@ -97,6 +97,7 @@ The SRI project follows an open contributor model, where anyone is welcome to co
     - When a change touches an exported type or function, update the tests and examples of every supported language with it. The generated bindings are ignored by git and must not be committed.
     - When adding or modifying features, check whether some corresponding documentation on .md files needs to be updated accordingly.
     - Make sure to run `cargo test`, `cargo clippy`, and `cargo fmt` on your changes, as CI does, and to generate the bindings and run the tests of each language, following [python/README.md](python/README.md), [cpp/README.md](cpp/README.md) and [go/README.md](go/README.md).
+    - API coverage: run `scripts/api-coverage.sh`, as CI does (it needs a nightly toolchain, for rustdoc's JSON). The bindings cover the whole public API of the crates they expose, and [api-coverage.txt](api-coverage.txt) has a line for every public item of those crates: a new public item needs its line there, with the exported names it is reached through or the reason it is left out, or the check fails.
 
 4. **Commit Your Changes**
 
