@@ -2,6 +2,7 @@ mod certificate;
 mod decoder;
 mod encoder;
 mod error;
+mod plain;
 mod state;
 
 #[cfg(test)]

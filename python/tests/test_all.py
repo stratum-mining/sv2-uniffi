@@ -20,6 +20,7 @@ from test_share_validation import test_share_validation
 from test_client_channels import test_client_channels
 from test_job_factory import test_job_factory
 from test_channel_utilities import test_channel_utilities
+from test_message_utilities import test_message_utilities
 
 def run_all_tests():
     """Run all tests and report results."""
@@ -86,8 +87,12 @@ def run_all_tests():
     print("\n14. Channel Utilities Test:")
     results.append(test_channel_utilities())
 
-    # Test 15: Self-contained Python examples
-    print("\n15. Example Smoke Tests:")
+    # Test 15: Message utilities
+    print("\n15. Message Utilities Test:")
+    results.append(test_message_utilities())
+
+    # Test 16: Self-contained Python examples
+    print("\n16. Example Smoke Tests:")
     results.append(test_examples())
     
     # Summary

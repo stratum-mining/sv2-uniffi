@@ -1,4 +1,5 @@
 pub mod common;
+pub mod constants;
 pub mod error;
 pub mod extension;
 pub mod job_declaration;
@@ -218,40 +219,80 @@ pub enum Sv2Message {
     },
 }
 
+/// Convert a `SetupConnection` record to the crate's message.
+pub(crate) fn setup_connection_to_inner(
+    setup_connection: SetupConnection,
+) -> Result<InnerSetupConnection, Sv2MessageError> {
+    let protocol = InnerProtocol::from(setup_connection.protocol);
+    Ok(InnerSetupConnection {
+        protocol,
+        min_version: setup_connection.min_version,
+        max_version: setup_connection.max_version,
+        flags: setup_connection.flags,
+        endpoint_host: setup_connection
+            .endpoint_host
+            .try_into()
+            .map_err(|_| Sv2MessageError::FailedToSerializeString)?,
+        endpoint_port: setup_connection.endpoint_port,
+        vendor: setup_connection
+            .vendor
+            .try_into()
+            .map_err(|_| Sv2MessageError::FailedToSerializeString)?,
+        hardware_version: setup_connection
+            .hardware_version
+            .try_into()
+            .map_err(|_| Sv2MessageError::FailedToSerializeString)?,
+        firmware: setup_connection
+            .firmware
+            .try_into()
+            .map_err(|_| Sv2MessageError::FailedToSerializeString)?,
+        device_id: setup_connection
+            .device_id
+            .try_into()
+            .map_err(|_| Sv2MessageError::FailedToSerializeString)?,
+    })
+}
+
+/// Convert the crate's `SetupConnection` to the record.
+pub(crate) fn setup_connection_from_inner(
+    inner_setup_connection: &InnerSetupConnection,
+) -> SetupConnection {
+    SetupConnection {
+        protocol: inner_setup_connection.protocol.into(),
+        min_version: inner_setup_connection.min_version,
+        max_version: inner_setup_connection.max_version,
+        flags: inner_setup_connection.flags,
+        endpoint_host: String::from_utf8_lossy(inner_setup_connection.endpoint_host.as_bytes())
+            .to_string(),
+        endpoint_port: inner_setup_connection.endpoint_port,
+        vendor: String::from_utf8_lossy(inner_setup_connection.vendor.as_bytes()).to_string(),
+        hardware_version: String::from_utf8_lossy(
+            inner_setup_connection.hardware_version.as_bytes(),
+        )
+        .to_string(),
+        firmware: String::from_utf8_lossy(inner_setup_connection.firmware.as_bytes()).to_string(),
+        device_id: String::from_utf8_lossy(inner_setup_connection.device_id.as_bytes()).to_string(),
+    }
+}
+
+/// Convert the crate's `OpenMiningChannelError` to the record.
+pub(crate) fn open_mining_channel_error_from_inner(
+    inner_open_mining_channel_error: &InnerOpenMiningChannelError,
+) -> OpenMiningChannelError {
+    OpenMiningChannelError {
+        request_id: inner_open_mining_channel_error.request_id,
+        error_code: String::from_utf8_lossy(inner_open_mining_channel_error.error_code.as_bytes())
+            .to_string(),
+    }
+}
+
 /// Convert from UniFFI Sv2Message to internal InnerAnyMessage
 pub fn sv2_message_to_inner(sv2_message: Sv2Message) -> Result<InnerAnyMessage, Sv2MessageError> {
     match sv2_message {
         Sv2Message::SetupConnection {
             message: setup_connection,
         } => {
-            let protocol = InnerProtocol::from(setup_connection.protocol);
-            let inner_setup_connection = InnerSetupConnection {
-                protocol,
-                min_version: setup_connection.min_version,
-                max_version: setup_connection.max_version,
-                flags: setup_connection.flags,
-                endpoint_host: setup_connection
-                    .endpoint_host
-                    .try_into()
-                    .map_err(|_| Sv2MessageError::FailedToSerializeString)?,
-                endpoint_port: setup_connection.endpoint_port,
-                vendor: setup_connection
-                    .vendor
-                    .try_into()
-                    .map_err(|_| Sv2MessageError::FailedToSerializeString)?,
-                hardware_version: setup_connection
-                    .hardware_version
-                    .try_into()
-                    .map_err(|_| Sv2MessageError::FailedToSerializeString)?,
-                firmware: setup_connection
-                    .firmware
-                    .try_into()
-                    .map_err(|_| Sv2MessageError::FailedToSerializeString)?,
-                device_id: setup_connection
-                    .device_id
-                    .try_into()
-                    .map_err(|_| Sv2MessageError::FailedToSerializeString)?,
-            };
+            let inner_setup_connection = setup_connection_to_inner(setup_connection)?;
             let inner_message = InnerAnyMessage::Common(InnerCommonMessages::SetupConnection(
                 inner_setup_connection,
             ));
@@ -1111,27 +1152,7 @@ pub fn inner_to_sv2_message(inner: &InnerAnyMessage) -> Sv2Message {
     match inner {
         InnerAnyMessage::Common(InnerCommonMessages::SetupConnection(inner_setup_connection)) => {
             Sv2Message::SetupConnection {
-                message: SetupConnection {
-                    protocol: inner_setup_connection.protocol.into(),
-                    min_version: inner_setup_connection.min_version,
-                    max_version: inner_setup_connection.max_version,
-                    flags: inner_setup_connection.flags,
-                    endpoint_host: String::from_utf8_lossy(
-                        inner_setup_connection.endpoint_host.as_bytes(),
-                    )
-                    .to_string(),
-                    endpoint_port: inner_setup_connection.endpoint_port,
-                    vendor: String::from_utf8_lossy(inner_setup_connection.vendor.as_bytes())
-                        .to_string(),
-                    hardware_version: String::from_utf8_lossy(
-                        inner_setup_connection.hardware_version.as_bytes(),
-                    )
-                    .to_string(),
-                    firmware: String::from_utf8_lossy(inner_setup_connection.firmware.as_bytes())
-                        .to_string(),
-                    device_id: String::from_utf8_lossy(inner_setup_connection.device_id.as_bytes())
-                        .to_string(),
-                },
+                message: setup_connection_from_inner(inner_setup_connection),
             }
         }
         InnerAnyMessage::Common(InnerCommonMessages::SetupConnectionSuccess(
@@ -1256,13 +1277,7 @@ pub fn inner_to_sv2_message(inner: &InnerAnyMessage) -> Sv2Message {
         InnerAnyMessage::Mining(InnerMiningMessages::OpenMiningChannelError(
             inner_open_mining_channel_error,
         )) => Sv2Message::OpenMiningChannelError {
-            message: OpenMiningChannelError {
-                request_id: inner_open_mining_channel_error.request_id,
-                error_code: String::from_utf8_lossy(
-                    inner_open_mining_channel_error.error_code.as_bytes(),
-                )
-                .to_string(),
-            },
+            message: open_mining_channel_error_from_inner(inner_open_mining_channel_error),
         },
         InnerAnyMessage::Mining(InnerMiningMessages::UpdateChannel(inner_update_channel)) => {
             let max_target = inner_update_channel.max_target.as_bytes().to_vec();
