@@ -6,7 +6,10 @@ use parsers_sv2::AnyMessageOwned as InnerAnyMessage;
 use std::{convert::TryInto, sync::Mutex};
 
 use crate::{
-    codec::{decoder::frame_to_message, error::Sv2CodecError},
+    codec::{
+        decoder::{copy_into_window, frame_to_message},
+        error::{buffer_capacity, Sv2CodecError},
+    },
     messages::{sv2_message_to_inner, Sv2Message},
 };
 
@@ -25,6 +28,20 @@ impl Sv2PlainEncoder {
         Self {
             inner: Mutex::new(InnerEncoder::new()),
         }
+    }
+
+    /// Creates a new encoder like `new`, with its buffer holding `capacity` bytes.
+    ///
+    /// That memory is preallocated: a frame that does not fit spills onto the heap.
+    ///
+    /// The memory is allocated here, zeroed, whatever `capacity` is, and the process aborts
+    /// when the system cannot give it: a `capacity` that comes from outside the program is
+    /// the caller's to bound. `InvalidCapacity` is only a `capacity` no allocation can have.
+    #[uniffi::constructor]
+    pub fn with_capacity(capacity: u64) -> Result<Self, Sv2CodecError> {
+        Ok(Self {
+            inner: Mutex::new(InnerEncoder::with_capacity(buffer_capacity(capacity)?)),
+        })
     }
 
     /// Encodes a Sv2 message into a frame.
@@ -72,21 +89,39 @@ impl Sv2PlainDecoder {
         }
     }
 
-    /// Returns the size of the buffer that needs to be filled with data from TCP stream
+    /// Creates a new decoder like `new`, with its buffer holding `capacity` bytes.
+    ///
+    /// That memory is preallocated: a frame that does not fit spills onto the heap.
+    ///
+    /// The memory is allocated here, zeroed, whatever `capacity` is, and the process aborts
+    /// when the system cannot give it: a `capacity` that comes from outside the program is
+    /// the caller's to bound. `InvalidCapacity` is only a `capacity` no allocation can have.
+    #[uniffi::constructor]
+    pub fn with_capacity(capacity: u64) -> Result<Self, Sv2CodecError> {
+        Ok(Self {
+            inner: Mutex::new(InnerDecoder::with_capacity(buffer_capacity(capacity)?)),
+        })
+    }
+
+    /// Returns how many bytes to read next from the TCP stream: what is still missing of the
+    /// frame being received.
     ///
     /// It is the 6 bytes of a frame header first, then what the header declares of payload,
     /// never more than 65535 bytes at a time: a long frame takes several rounds of
-    /// `buffer_size` and `try_decode`.
+    /// `buffer_size` and `try_decode`. After a `try_decode` that was given fewer bytes than
+    /// this, it is what is still missing.
     pub fn buffer_size(&self) -> Result<u32, Sv2CodecError> {
         let inner_decoder = self.inner.lock().map_err(|_| Sv2CodecError::LockError)?;
         Ok(inner_decoder.read_len() as u32)
     }
 
-    /// Attempts to decode the next frame after data has been written to the decoder
+    /// Takes `data` as received and attempts to decode the next frame.
     ///
-    /// This should be called after reading exactly `buffer_size()` bytes from the TCP stream
-    /// and passing that data to this method. Data of any other length, other than none, is
-    /// `InvalidDataSize` and is not taken.
+    /// Pass what one read from the TCP stream returned, for a read of at most `buffer_size()`
+    /// bytes: a read that returned fewer is taken as it is, and `buffer_size()` then reports
+    /// what is still missing. Data longer than `buffer_size()` is `InvalidDataSize`, with
+    /// `expected` the most that is taken and `actual` the length given, and none of it is
+    /// taken.
     ///
     /// Returns:
     /// - `Ok(message)` if a complete frame was decoded
@@ -102,14 +137,7 @@ impl Sv2PlainDecoder {
         let mut inner_decoder = self.inner.lock().map_err(|_| Sv2CodecError::LockError)?;
 
         if !data.is_empty() {
-            let decoder_buf = inner_decoder.read_buf();
-            if decoder_buf.len() != data.len() {
-                return Err(Sv2CodecError::InvalidDataSize {
-                    expected: decoder_buf.len() as u32,
-                    actual: data.len() as u32,
-                });
-            }
-            decoder_buf.copy_from_slice(&data);
+            copy_into_window(inner_decoder.read_buf(), &data)?;
             inner_decoder
                 .advance(data.len())
                 .map_err(|_| Sv2CodecError::FailedToDecodeFrame)?;

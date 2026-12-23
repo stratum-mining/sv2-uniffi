@@ -23,10 +23,10 @@ The same goes for the language directories: behaviour that every language needs 
 The exported API exposes three things, each in the shape its crate gives it:
 
 - a session, from `codec_sv2`: the handshake, and messages encoded to and decoded from a byte stream, encrypted or plain;
-- the messages, from the four subprotocol crates (`common_messages_sv2`, `mining_sv2`, `template_distribution_sv2`, `job_declaration_sv2`) and the extensions negotiation of `extensions_sv2`: one record a message, and what those crates have next to their messages (constants, flag helpers);
+- the messages, from the four subprotocol crates (`common_messages_sv2`, `mining_sv2`, `template_distribution_sv2`, `job_declaration_sv2`) and `extensions_sv2`: one record a message, and what those crates have next to their messages (constants, flag helpers, the value of a TLV field);
 - channels, from `channels_sv2`: the allocator and its prefixes, the server and client channels, their jobs, the job factory, vardiff and the utilities.
 
-Every other crate is plumbing under `codec_sv2` and stays hidden behind the session: `noise_sv2`, `parsers_sv2`, `framing_sv2`, `binary_sv2`, `buffer_sv2` and `handlers_sv2`. A caller never sees a frame, a cipher, a parser or a serializer. Do not bind their public API, and do not add a function because one of them has it. What reaches a caller from them is only what a caller of the session cannot do without, and each such piece is named here:
+Every other crate is plumbing and stays hidden behind the session: `noise_sv2`, `framing_sv2`, `binary_sv2` and `buffer_sv2`, which `codec_sv2` is built on, and `parsers_sv2`, which the wrappers use to tell what a frame holds. `handlers_sv2` is not a dependency. A caller never sees a frame, a cipher, a parser or a serializer. Do not bind their public API, and do not add a function because one of them has it. What reaches a caller from them is only what a caller of the session cannot do without, and each such piece is named here:
 
 - from `noise_sv2`: the authority's keys and the certificate a responder presents (`sv2_certificate_sign` and the functions next to it), since an authority issues certificates outside any session;
 - from `parsers_sv2`: nothing of its own; it decides what a frame holds, inside the session's decode.
@@ -39,7 +39,7 @@ This repository depends on the `stratum` crates as released on crates.io, never 
 
 ### The whole public API of the exposed crates
 
-For the crates the exported API exposes (`channels_sv2`, `codec_sv2` and the four subprotocol message crates), it covers their whole public API, not the part someone needed first: a program in Python, C++ or Go gets what a Rust program gets from those crates. This does not extend to the crates under `codec_sv2`: their public API is not a list of things to bind.
+For the crates the exported API exposes (`channels_sv2`, `codec_sv2`, the four subprotocol message crates and `extensions_sv2`), it covers their whole public API, not the part someone needed first: a program in Python, C++ or Go gets what a Rust program gets from those crates. This does not extend to the crates under `codec_sv2`: their public API is not a list of things to bind.
 
 [`api-coverage.txt`](api-coverage.txt) has a line for every public item of the exposed crates: the exported names it is reached through, or the reason it is left out. `scripts/api-coverage.sh` checks that file against the crates and the sources under `src/`, and CI runs it, so an item without a line fails the build. Only a line that leaves items out may match more than one, and it states how many: a new item of a crate is never taken in by a pattern written before it existed. A line says what is true of the crate and of `src/`: an item is "reached through" an exported name only when a caller of that name gets all the item gives.
 

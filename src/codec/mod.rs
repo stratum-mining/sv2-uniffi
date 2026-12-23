@@ -1,4 +1,5 @@
 mod certificate;
+mod constants;
 mod decoder;
 mod encoder;
 mod error;
@@ -33,6 +34,10 @@ mod tests {
         flags: u32,
         error_code: B0255Owned,
     }
+
+    /// A message with no field, to write a frame that declares no payload.
+    #[derive(binary_sv2::Serialize)]
+    struct NoPayload {}
 
     fn authority_public_key() -> Vec<u8> {
         vec![
@@ -284,6 +289,48 @@ mod tests {
             decode_frame(&decoder, &raw_error(vec![b'a', 0x07]), &responder),
             Err(Sv2CodecError::FailedToDecodeFrame)
         ));
+
+        let next = Sv2Encoder::new()
+            .encode(setup_connection(0, "Miner"), Arc::clone(&initiator))
+            .unwrap();
+        assert!(matches!(
+            decode_frame(&decoder, &next, &responder),
+            Ok(Sv2Message::SetupConnection { .. })
+        ));
+    }
+
+    /// A frame that declares no payload is whole once its header is decrypted: the call that
+    /// received the header reports it, with no round for a payload.
+    ///
+    /// The exported API cannot send such a frame, since every message it encodes has a
+    /// payload, so the frame is written with the crate's encoder here and the tests of the
+    /// other languages cover this through `Sv2PlainDecoder`, which takes the bytes of a frame
+    /// as they are.
+    #[test]
+    fn a_frame_with_no_payload_is_reported_with_its_header() {
+        let (initiator, responder) = transport_pair();
+        let no_payload = {
+            let mut state = initiator.inner.lock().unwrap();
+            let InnerCodecState::Transport { encrypt, .. } = &mut *state else {
+                panic!("the handshake is complete");
+            };
+            let frame =
+                codec_sv2::MessageFrame::from_message(NoPayload {}, 0x01, 0x7777, false).unwrap();
+            let bytes = codec_sv2::NoiseEncoder::new()
+                .encode_transport(frame, encrypt)
+                .unwrap();
+            bytes.as_ref().to_vec()
+        };
+        let decoder = Sv2Decoder::new();
+        let header = decoder.buffer_size().unwrap();
+        assert_eq!(no_payload.len(), header as usize);
+        assert!(matches!(
+            decoder.try_decode(no_payload, Arc::clone(&responder)),
+            Err(Sv2CodecError::UnknownExtension {
+                extension_type: 0x7777
+            })
+        ));
+        assert_eq!(decoder.buffer_size().unwrap(), header);
 
         let next = Sv2Encoder::new()
             .encode(setup_connection(0, "Miner"), Arc::clone(&initiator))

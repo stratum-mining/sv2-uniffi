@@ -74,9 +74,12 @@ def test_message_utilities():
             Sv2MessageError,
             Sv2PlainDecoder,
             Sv2PlainEncoder,
+            Sv2UserIdentity,
+            Sv2UserIdentityError,
             UpdateChannel,
             sv2_channels_constants,
             sv2_common_messages_constants,
+            sv2_extensions_constants,
             sv2_has_declare_tx_data,
             sv2_has_requires_std_job,
             sv2_has_version_rolling,
@@ -103,8 +106,9 @@ def test_message_utilities():
         _check(frame == SUCCESS_FRAME, "a plain frame is not its header and its payload")
 
         _check(decoder.buffer_size() == 6, "a new plain decoder does not ask for a header")
-        e = _expect(Sv2CodecError.InvalidDataSize, lambda: decoder.try_decode(frame[:5]), "data shorter than asked for")
-        _check(e.expected == 6 and e.actual == 5, "the refusal of data of another size does not carry the sizes")
+        e = _expect(Sv2CodecError.InvalidDataSize, lambda: decoder.try_decode(frame[:7]), "data longer than asked for")
+        _check(e.expected == 6 and e.actual == 7, "the refusal of data longer than asked for does not carry the sizes")
+        _check(decoder.buffer_size() == 6, "the plain decoder took data longer than asked for")
         _expect(Sv2CodecError.MissingBytes, lambda: decoder.try_decode(b""), "no data")
         _expect(Sv2CodecError.MissingBytes, lambda: decoder.try_decode(frame[:6]), "header of a frame with a payload")
         _check(decoder.buffer_size() == 6, "the plain decoder does not ask for the payload")
@@ -114,6 +118,29 @@ def test_message_utilities():
             "a message did not round trip plain",
         )
         _check(decoder.buffer_size() == 6, "the plain decoder does not ask for the next header")
+
+        # a frame fed a few bytes at a time, as reads that return fewer bytes than asked for
+        _expect(Sv2CodecError.MissingBytes, lambda: decoder.try_decode(frame[:1]), "first byte of a header")
+        _check(decoder.buffer_size() == 5, "the plain decoder does not ask for the rest of the header after 1 byte")
+        _expect(Sv2CodecError.MissingBytes, lambda: decoder.try_decode(frame[1:4]), "three more bytes of a header")
+        _check(decoder.buffer_size() == 2, "the plain decoder does not ask for the rest of the header after 4 bytes")
+        offset = 4
+        decoded = None
+        while decoded is None:
+            size = min(decoder.buffer_size(), 2)
+            _check(0 < size <= len(frame) - offset, "the plain decoder asked for more than the frame")
+            chunk = frame[offset:offset + size]
+            offset += size
+            try:
+                decoded = decoder.try_decode(chunk)
+            except Sv2CodecError.MissingBytes:
+                pass
+        _check(offset == len(frame), "the plain decoder left bytes of the frame fed in pieces")
+        _check(
+            decoded.is_SETUP_CONNECTION_SUCCESS() and decoded.message.used_version == 2,
+            "a message fed in pieces did not round trip plain",
+        )
+        _check(decoder.buffer_size() == 6, "the plain decoder does not ask for the next header after pieces")
 
         # frames that are not a message: the decoder goes on with the next frame
         _expect(
@@ -127,6 +154,16 @@ def test_message_utilities():
             "frame of an extension the crates do not know",
         )
         _check(e.extension_type == 0x7777, "the refusal of an unknown extension does not carry its type")
+        # a frame that declares no payload is whole with its header: the call that receives the
+        # header reports it, and the decoder asks for a header again
+        _check(decoder.buffer_size() == 6, "the plain decoder does not ask for a header after a refused frame")
+        e = _expect(
+            Sv2CodecError.UnknownExtension,
+            lambda: decoder.try_decode(bytes.fromhex("777701000000")),
+            "frame with no payload of an extension the crates do not know",
+        )
+        _check(e.extension_type == 0x7777, "the refusal of a frame with no payload does not carry its extension type")
+        _check(decoder.buffer_size() == 6, "the plain decoder does not ask for a header after a frame with no payload")
         wrong_bit = bytes.fromhex("0080") + frame[2:]
         _expect(Sv2CodecError.MissingBytes, lambda: decoder.try_decode(wrong_bit[:6]), "header with the wrong channel_msg bit")
         _expect(
@@ -166,6 +203,30 @@ def test_message_utilities():
             "nominal hash rate that is not a number",
         )
         _check(encoder.encode(success) == SUCCESS_FRAME, "the plain encoder did not go on after the messages it refused")
+
+        # a plain encoder and decoder of a given capacity work as the default ones do
+        for capacity in (0, 16, 1 << 20):
+            sized_encoder = Sv2PlainEncoder.with_capacity(capacity)
+            sized_decoder = Sv2PlainDecoder.with_capacity(capacity)
+            _check(
+                sized_encoder.encode(success) == SUCCESS_FRAME,
+                "a plain encoder of a given capacity does not encode as the default one",
+            )
+            decoded, rounds = _decode(sized_decoder, frame)
+            _check(
+                decoded.is_SETUP_CONNECTION_SUCCESS() and decoded.message.used_version == 2 and rounds == 2,
+                "a plain decoder of a given capacity does not decode as the default one",
+            )
+        _expect(
+            Sv2CodecError.InvalidCapacity,
+            lambda: Sv2PlainEncoder.with_capacity(2**64 - 1),
+            "plain encoder of a capacity no allocation can have",
+        )
+        _expect(
+            Sv2CodecError.InvalidCapacity,
+            lambda: Sv2PlainDecoder.with_capacity(2**64 - 1),
+            "plain decoder of a capacity no allocation can have",
+        )
 
         # --- the flags of SetupConnection ---
 
@@ -366,6 +427,61 @@ def test_message_utilities():
         _check(jdp.error_code_declare_mining_job_internal_error == "internal-error", "job_declaration_sv2::ERROR_CODE_DECLARE_MINING_JOB_INTERNAL_ERROR")
         _check(jdp.error_code_declare_mining_job_stale_chain_tip == "stale-chain-tip", "job_declaration_sv2::ERROR_CODE_DECLARE_MINING_JOB_STALE_CHAIN_TIP")
         _check(jdp.error_code_declare_mining_job_invalid_job == "invalid-job", "job_declaration_sv2::ERROR_CODE_DECLARE_MINING_JOB_INVALID_JOB")
+        ext = sv2_extensions_constants()
+        _check(ext.extension_type_extensions_negotiation == 0x0001, "extensions_sv2::EXTENSION_TYPE_EXTENSIONS_NEGOTIATION")
+        _check(ext.extension_type_worker_hashrate_tracking == 0x0002, "extensions_sv2::EXTENSION_TYPE_WORKER_HASHRATE_TRACKING")
+        _check(ext.message_type_request_extensions == 0x00, "extensions_sv2::MESSAGE_TYPE_REQUEST_EXTENSIONS")
+        _check(ext.message_type_request_extensions_success == 0x01, "extensions_sv2::MESSAGE_TYPE_REQUEST_EXTENSIONS_SUCCESS")
+        _check(ext.message_type_request_extensions_error == 0x02, "extensions_sv2::MESSAGE_TYPE_REQUEST_EXTENSIONS_ERROR")
+        _check(ext.tlv_field_type_user_identity == 0x01, "extensions_sv2::TLV_FIELD_TYPE_USER_IDENTITY")
+        _check(ext.max_user_identity_length == 32, "extensions_sv2::MAX_USER_IDENTITY_LENGTH")
+
+        # --- the user identity of Worker-Specific Hashrate Tracking ---
+
+        identity = Sv2UserIdentity("Worker_001")
+        _check(identity.as_str() == "Worker_001", "the string of a user identity")
+        _check(identity.as_bytes() == b"Worker_001", "the bytes of a user identity")
+        _check(identity.len() == 10, "the length of a user identity")
+        _check(not identity.is_empty(), "a user identity of 10 bytes is empty")
+        identity = Sv2UserIdentity.from_bytes(b"Worker_123")
+        _check(identity.as_str() == "Worker_123", "the string of a user identity from bytes")
+        _check(identity.as_bytes() == b"Worker_123", "the bytes of a user identity from bytes")
+        _check(identity.len() == 10, "the length of a user identity from bytes")
+        _check(not identity.is_empty(), "a user identity from 10 bytes is empty")
+        identity = Sv2UserIdentity("")
+        _check(identity.is_empty(), "a user identity of no bytes is not empty")
+        _check(identity.len() == 0, "the length of an empty user identity")
+        _check(Sv2UserIdentity.from_bytes(b"").is_empty(), "a user identity from no bytes is not empty")
+        _check(Sv2UserIdentity("x" * 32).len() == 32, "a user identity of 32 characters")
+        _check(Sv2UserIdentity.from_bytes(b"x" * 32).len() == 32, "a user identity of 32 bytes")
+        e = _expect(
+            Sv2UserIdentityError.InvalidUserIdentity, lambda: Sv2UserIdentity("x" * 33), "a user identity of 33 characters"
+        )
+        _check(e.reason == "UserIdentity exceeds 32 bytes", "the reason of a user identity of 33 characters")
+        e = _expect(
+            Sv2UserIdentityError.InvalidUserIdentity,
+            lambda: Sv2UserIdentity.from_bytes(b"x" * 33),
+            "a user identity of 33 bytes",
+        )
+        _check(e.reason == "UserIdentity exceeds 32 bytes", "the reason of a user identity of 33 bytes")
+        e = _expect(
+            Sv2UserIdentityError.InvalidUserIdentity, lambda: Sv2UserIdentity("w\u00f6rker"), "a user identity that is not ASCII"
+        )
+        _check(
+            e.reason == "UserIdentity holds a byte that is not printable ASCII",
+            "the reason of a user identity that is not ASCII",
+        )
+        _check(Sv2UserIdentity.from_bytes(b"w ~").as_str() == "w ~", "a user identity of the first and last printable bytes")
+        for byte in (0x1F, 0x7F):
+            e = _expect(
+                Sv2UserIdentityError.InvalidUserIdentity,
+                lambda: Sv2UserIdentity.from_bytes(bytes([0x77, byte])),
+                "a user identity with a byte that is not printable",
+            )
+            _check(
+                e.reason == "UserIdentity holds a byte that is not printable ASCII",
+                "the reason of a user identity with a byte that is not printable",
+            )
 
         print("✓ Message utilities test passed")
         return True

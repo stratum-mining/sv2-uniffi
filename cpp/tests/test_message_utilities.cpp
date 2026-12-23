@@ -1,6 +1,7 @@
 // The encoder and decoder of frames that are not encrypted, the helpers the message crates have
 // next to their messages, and the constants of the crates.
 
+#include <algorithm>
 #include <cstdint>
 #include <limits>
 #include <optional>
@@ -73,6 +74,17 @@ sv2::SetupConnection setup_connection(
     };
 }
 
+// The reason a user identity is refused with.
+template <typename Call>
+std::string user_identity_refused(Call call, const std::string &what) {
+    try {
+        call();
+    } catch (const sv2::sv2_user_identity_error::InvalidUserIdentity &e) {
+        return e.reason;
+    }
+    throw std::runtime_error(what + ": expected error was not raised");
+}
+
 sv2::SetupConnection unprintable() {
     return setup_connection(2, 2, 0, "Min\ner");
 }
@@ -97,16 +109,17 @@ int main() {
         {
             std::optional<std::pair<uint32_t, uint32_t>> sizes;
             try {
-                (void)decoder->try_decode(slice(frame, 0, 5));
+                (void)decoder->try_decode(slice(frame, 0, 7));
             } catch (const codec_err::InvalidDataSize &e) {
                 sizes = {e.expected, e.actual};
             }
-            require(sizes.has_value(), "data shorter than asked for: expected error was not raised");
+            require(sizes.has_value(), "data longer than asked for: expected error was not raised");
             require(
-                sizes->first == 6 && sizes->second == 5,
-                "the refusal of data of another size does not carry the sizes"
+                sizes->first == 6 && sizes->second == 7,
+                "the refusal of data longer than asked for does not carry the sizes"
             );
         }
+        require(decoder->buffer_size() == 6, "the plain decoder took data longer than asked for");
         expect_error<codec_err::MissingBytes>([&] { (void)decoder->try_decode({}); }, "no data");
         expect_error<codec_err::MissingBytes>(
             [&] { (void)decoder->try_decode(slice(frame, 0, 6)); }, "header of a frame with a payload"
@@ -121,6 +134,37 @@ int main() {
             );
         }
         require(decoder->buffer_size() == 6, "the plain decoder does not ask for the next header");
+
+        // a frame fed a few bytes at a time, as reads that return fewer bytes than asked for
+        expect_error<codec_err::MissingBytes>(
+            [&] { (void)decoder->try_decode(slice(frame, 0, 1)); }, "first byte of a header"
+        );
+        require(decoder->buffer_size() == 5, "the plain decoder does not ask for the rest of the header after 1 byte");
+        expect_error<codec_err::MissingBytes>(
+            [&] { (void)decoder->try_decode(slice(frame, 1, 4)); }, "three more bytes of a header"
+        );
+        require(decoder->buffer_size() == 2, "the plain decoder does not ask for the rest of the header after 4 bytes");
+        {
+            std::size_t offset = 4;
+            std::optional<sv2::Sv2Message> decoded;
+            while (!decoded.has_value()) {
+                const std::size_t size = std::min<std::size_t>(decoder->buffer_size(), 2);
+                require(0 < size && size <= frame.size() - offset, "the plain decoder asked for more than the frame");
+                const auto chunk = slice(frame, offset, offset + size);
+                offset += size;
+                try {
+                    decoded = decoder->try_decode(chunk);
+                } catch (const codec_err::MissingBytes &) {
+                }
+            }
+            require(offset == frame.size(), "the plain decoder left bytes of the frame fed in pieces");
+            require(
+                is_variant<sv2::Sv2Message::kSetupConnectionSuccess>(*decoded) &&
+                    get_setup_connection_success(*decoded).used_version == 2,
+                "a message fed in pieces did not round trip plain"
+            );
+        }
+        require(decoder->buffer_size() == 6, "the plain decoder does not ask for the next header after pieces");
 
         // frames that are not a message: the decoder goes on with the next frame
         expect_error<codec_err::FailedToDecodeFrame>(
@@ -140,6 +184,27 @@ int main() {
             );
             require(*extension_type == 0x7777, "the refusal of an unknown extension does not carry its type");
         }
+        // a frame that declares no payload is whole with its header: the call that receives the
+        // header reports it, and the decoder asks for a header again
+        require(decoder->buffer_size() == 6, "the plain decoder does not ask for a header after a refused frame");
+        {
+            std::optional<uint16_t> extension_type;
+            try {
+                (void)decoder->try_decode({0x77, 0x77, 0x01, 0x00, 0x00, 0x00});
+            } catch (const codec_err::UnknownExtension &e) {
+                extension_type = e.extension_type;
+            }
+            require(
+                extension_type.has_value(),
+                "frame with no payload of an extension the crates do not know: expected error was not raised"
+            );
+            require(
+                *extension_type == 0x7777, "the refusal of a frame with no payload does not carry its extension type"
+            );
+        }
+        require(
+            decoder->buffer_size() == 6, "the plain decoder does not ask for a header after a frame with no payload"
+        );
         {
             auto wrong_bit = frame;
             wrong_bit[0] = 0x00;
@@ -211,6 +276,30 @@ int main() {
         );
         require(
             encoder->encode(success) == SUCCESS_FRAME, "the plain encoder did not go on after the messages it refused"
+        );
+
+        // a plain encoder and decoder of a given capacity work as the default ones do
+        for (const uint64_t capacity : {uint64_t{0}, uint64_t{16}, uint64_t{1} << 20}) {
+            auto sized_encoder = sv2::Sv2PlainEncoder::with_capacity(capacity);
+            auto sized_decoder = sv2::Sv2PlainDecoder::with_capacity(capacity);
+            require(
+                sized_encoder->encode(success) == SUCCESS_FRAME,
+                "a plain encoder of a given capacity does not encode as the default one"
+            );
+            const auto [decoded, rounds] = decode(sized_decoder, frame);
+            require(
+                is_variant<sv2::Sv2Message::kSetupConnectionSuccess>(decoded) &&
+                    get_setup_connection_success(decoded).used_version == 2 && rounds == 2,
+                "a plain decoder of a given capacity does not decode as the default one"
+            );
+        }
+        expect_error<codec_err::InvalidCapacity>(
+            [&] { (void)sv2::Sv2PlainEncoder::with_capacity(std::numeric_limits<uint64_t>::max()); },
+            "plain encoder of a capacity no allocation can have"
+        );
+        expect_error<codec_err::InvalidCapacity>(
+            [&] { (void)sv2::Sv2PlainDecoder::with_capacity(std::numeric_limits<uint64_t>::max()); },
+            "plain decoder of a capacity no allocation can have"
         );
 
         // --- the flags of SetupConnection ---
@@ -440,5 +529,64 @@ int main() {
         require(jdp.error_code_declare_mining_job_internal_error == "internal-error", "job_declaration_sv2::ERROR_CODE_DECLARE_MINING_JOB_INTERNAL_ERROR");
         require(jdp.error_code_declare_mining_job_stale_chain_tip == "stale-chain-tip", "job_declaration_sv2::ERROR_CODE_DECLARE_MINING_JOB_STALE_CHAIN_TIP");
         require(jdp.error_code_declare_mining_job_invalid_job == "invalid-job", "job_declaration_sv2::ERROR_CODE_DECLARE_MINING_JOB_INVALID_JOB");
+        const auto ext = sv2::sv2_extensions_constants();
+        require(ext.extension_type_extensions_negotiation == 0x0001, "extensions_sv2::EXTENSION_TYPE_EXTENSIONS_NEGOTIATION");
+        require(ext.extension_type_worker_hashrate_tracking == 0x0002, "extensions_sv2::EXTENSION_TYPE_WORKER_HASHRATE_TRACKING");
+        require(ext.message_type_request_extensions == 0x00, "extensions_sv2::MESSAGE_TYPE_REQUEST_EXTENSIONS");
+        require(ext.message_type_request_extensions_success == 0x01, "extensions_sv2::MESSAGE_TYPE_REQUEST_EXTENSIONS_SUCCESS");
+        require(ext.message_type_request_extensions_error == 0x02, "extensions_sv2::MESSAGE_TYPE_REQUEST_EXTENSIONS_ERROR");
+        require(ext.tlv_field_type_user_identity == 0x01, "extensions_sv2::TLV_FIELD_TYPE_USER_IDENTITY");
+        require(ext.max_user_identity_length == 32, "extensions_sv2::MAX_USER_IDENTITY_LENGTH");
+
+        // --- the user identity of Worker-Specific Hashrate Tracking ---
+
+        const auto bytes_of = [](const std::string &text) { return Bytes(text.begin(), text.end()); };
+        auto identity = sv2::Sv2UserIdentity::init("Worker_001");
+        require(identity->as_str() == "Worker_001", "the string of a user identity");
+        require(identity->as_bytes() == bytes_of("Worker_001"), "the bytes of a user identity");
+        require(identity->len() == 10, "the length of a user identity");
+        require(!identity->is_empty(), "a user identity of 10 bytes is empty");
+        identity = sv2::Sv2UserIdentity::from_bytes(bytes_of("Worker_123"));
+        require(identity->as_str() == "Worker_123", "the string of a user identity from bytes");
+        require(identity->as_bytes() == bytes_of("Worker_123"), "the bytes of a user identity from bytes");
+        require(identity->len() == 10, "the length of a user identity from bytes");
+        require(!identity->is_empty(), "a user identity from 10 bytes is empty");
+        identity = sv2::Sv2UserIdentity::init("");
+        require(identity->is_empty(), "a user identity of no bytes is not empty");
+        require(identity->len() == 0, "the length of an empty user identity");
+        require(sv2::Sv2UserIdentity::from_bytes({})->is_empty(), "a user identity from no bytes is not empty");
+        require(sv2::Sv2UserIdentity::init(std::string(32, 'x'))->len() == 32, "a user identity of 32 characters");
+        require(sv2::Sv2UserIdentity::from_bytes(Bytes(32, 'x'))->len() == 32, "a user identity of 32 bytes");
+        require(
+            user_identity_refused(
+                [] { sv2::Sv2UserIdentity::init(std::string(33, 'x')); }, "a user identity of 33 characters"
+            ) == "UserIdentity exceeds 32 bytes",
+            "the reason of a user identity of 33 characters"
+        );
+        require(
+            user_identity_refused(
+                [] { sv2::Sv2UserIdentity::from_bytes(Bytes(33, 'x')); }, "a user identity of 33 bytes"
+            ) == "UserIdentity exceeds 32 bytes",
+            "the reason of a user identity of 33 bytes"
+        );
+        require(
+            user_identity_refused(
+                [] { sv2::Sv2UserIdentity::init("w\xc3\xb6rker"); }, "a user identity that is not ASCII"
+            ) == "UserIdentity holds a byte that is not printable ASCII",
+            "the reason of a user identity that is not ASCII"
+        );
+        require(
+            sv2::Sv2UserIdentity::from_bytes({0x77, 0x20, 0x7E})->as_str() == "w ~",
+            "a user identity of the first and last printable bytes"
+        );
+        for (const uint8_t byte : {uint8_t{0x1F}, uint8_t{0x7F}}) {
+            require(
+                user_identity_refused(
+                    [byte] { sv2::Sv2UserIdentity::from_bytes({0x77, byte}); },
+                    "a user identity with a byte that is not printable"
+                ) == "UserIdentity holds a byte that is not printable ASCII",
+                "the reason of a user identity with a byte that is not printable"
+            );
+        }
     });
 }

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"math"
+	"strings"
 	"testing"
 
 	"github.com/stratum-mining/sv2-uniffi/go/sv2"
@@ -79,10 +80,11 @@ func TestMessageUtilities(t *testing.T) {
 	check(bytes.Equal(frame, successFrame), "a plain frame is not its header and its payload")
 
 	check(val(decoder.BufferSize()) == 6, "a new plain decoder does not ask for a header")
-	_, err := decoder.TryDecode(frame[:5])
+	_, err := decoder.TryDecode(frame[:7])
 	var invalidSize *sv2.Sv2CodecErrorInvalidDataSize
-	check(errors.As(err, &invalidSize), "data shorter than asked for: expected Sv2CodecErrorInvalidDataSize")
-	check(invalidSize.Expected == 6 && invalidSize.Actual == 5, "the refusal of data of another size does not carry the sizes")
+	check(errors.As(err, &invalidSize), "data longer than asked for: expected Sv2CodecErrorInvalidDataSize")
+	check(invalidSize.Expected == 6 && invalidSize.Actual == 7, "the refusal of data longer than asked for does not carry the sizes")
+	check(val(decoder.BufferSize()) == 6, "the plain decoder took data longer than asked for")
 	_, err = decoder.TryDecode([]byte{})
 	expect(sv2.ErrSv2CodecErrorMissingBytes, err, "no data")
 	_, err = decoder.TryDecode(frame[:6])
@@ -93,6 +95,29 @@ func TestMessageUtilities(t *testing.T) {
 	check(isSuccess && decodedSuccess.Message.UsedVersion == 2, "a message did not round trip plain")
 	check(val(decoder.BufferSize()) == 6, "the plain decoder does not ask for the next header")
 
+	// a frame fed a few bytes at a time, as reads that return fewer bytes than asked for
+	_, err = decoder.TryDecode(frame[:1])
+	expect(sv2.ErrSv2CodecErrorMissingBytes, err, "first byte of a header")
+	check(val(decoder.BufferSize()) == 5, "the plain decoder does not ask for the rest of the header after 1 byte")
+	_, err = decoder.TryDecode(frame[1:4])
+	expect(sv2.ErrSv2CodecErrorMissingBytes, err, "three more bytes of a header")
+	check(val(decoder.BufferSize()) == 2, "the plain decoder does not ask for the rest of the header after 4 bytes")
+	offset := 4
+	for decoded = nil; decoded == nil; {
+		size := min(int(val(decoder.BufferSize())), 2)
+		check(0 < size && size <= len(frame)-offset, "the plain decoder asked for more than the frame")
+		chunk := frame[offset : offset+size]
+		offset += size
+		decoded, err = decoder.TryDecode(chunk)
+		if err != nil && !errors.Is(err, sv2.ErrSv2CodecErrorMissingBytes) {
+			t.Fatal(err)
+		}
+	}
+	check(offset == len(frame), "the plain decoder left bytes of the frame fed in pieces")
+	decodedSuccess, isSuccess = decoded.(sv2.Sv2MessageSetupConnectionSuccess)
+	check(isSuccess && decodedSuccess.Message.UsedVersion == 2, "a message fed in pieces did not round trip plain")
+	check(val(decoder.BufferSize()) == 6, "the plain decoder does not ask for the next header after pieces")
+
 	// frames that are not a message: the decoder goes on with the next frame
 	_, err = decoder.TryDecode([]byte{0x00, 0x00, 0xff, 0x00, 0x00, 0x00})
 	expect(sv2.ErrSv2CodecErrorFailedToDecodeFrame, err, "frame of a message type no subprotocol has")
@@ -100,6 +125,14 @@ func TestMessageUtilities(t *testing.T) {
 	var unknownExtension *sv2.Sv2CodecErrorUnknownExtension
 	check(errors.As(err, &unknownExtension), "frame of an extension the crates do not know: expected Sv2CodecErrorUnknownExtension")
 	check(unknownExtension.ExtensionType == 0x7777, "the refusal of an unknown extension does not carry its type")
+	// a frame that declares no payload is whole with its header: the call that receives the
+	// header reports it, and the decoder asks for a header again
+	check(val(decoder.BufferSize()) == 6, "the plain decoder does not ask for a header after a refused frame")
+	_, err = decoder.TryDecode([]byte{0x77, 0x77, 0x01, 0x00, 0x00, 0x00})
+	var noPayload *sv2.Sv2CodecErrorUnknownExtension
+	check(errors.As(err, &noPayload), "frame with no payload of an extension the crates do not know: expected Sv2CodecErrorUnknownExtension")
+	check(noPayload.ExtensionType == 0x7777, "the refusal of a frame with no payload does not carry its extension type")
+	check(val(decoder.BufferSize()) == 6, "the plain decoder does not ask for a header after a frame with no payload")
 	wrongBit := append([]byte{0x00, 0x80}, frame[2:]...)
 	_, err = decoder.TryDecode(wrongBit[:6])
 	expect(sv2.ErrSv2CodecErrorMissingBytes, err, "header with the wrong channel_msg bit")
@@ -136,6 +169,34 @@ func TestMessageUtilities(t *testing.T) {
 	})
 	expect(sv2.ErrSv2CodecErrorFailedToConvertMessageToFrame, err, "nominal hash rate that is not a number")
 	check(bytes.Equal(val(encoder.Encode(success)), successFrame), "the plain encoder did not go on after the messages it refused")
+
+	// a plain encoder and decoder of a given capacity work as the default ones do
+	for _, capacity := range []uint64{0, 16, 1 << 20} {
+		sizedEncoder := val(sv2.Sv2PlainEncoderWithCapacity(capacity))
+		defer sizedEncoder.Destroy()
+		sizedDecoder := val(sv2.Sv2PlainDecoderWithCapacity(capacity))
+		defer sizedDecoder.Destroy()
+		check(
+			bytes.Equal(val(sizedEncoder.Encode(success)), successFrame),
+			"a plain encoder of a given capacity does not encode as the default one",
+		)
+		_, err = sizedDecoder.TryDecode(frame[:6])
+		rounds = 1
+		var sized sv2.Sv2Message
+		if errors.Is(err, sv2.ErrSv2CodecErrorMissingBytes) {
+			sized, err = sizedDecoder.TryDecode(frame[6:])
+			rounds = 2
+		}
+		sizedSuccess, isSized := sized.(sv2.Sv2MessageSetupConnectionSuccess)
+		check(
+			err == nil && isSized && sizedSuccess.Message.UsedVersion == 2 && rounds == 2,
+			"a plain decoder of a given capacity does not decode as the default one",
+		)
+	}
+	_, err = sv2.Sv2PlainEncoderWithCapacity(math.MaxUint64)
+	expect(sv2.ErrSv2CodecErrorInvalidCapacity, err, "plain encoder of a capacity no allocation can have")
+	_, err = sv2.Sv2PlainDecoderWithCapacity(math.MaxUint64)
+	expect(sv2.ErrSv2CodecErrorInvalidCapacity, err, "plain decoder of a capacity no allocation can have")
 
 	// --- the flags of SetupConnection ---
 
@@ -312,4 +373,59 @@ func TestMessageUtilities(t *testing.T) {
 	check(jdp.ErrorCodeDeclareMiningJobInternalError == "internal-error", "job_declaration_sv2::ERROR_CODE_DECLARE_MINING_JOB_INTERNAL_ERROR")
 	check(jdp.ErrorCodeDeclareMiningJobStaleChainTip == "stale-chain-tip", "job_declaration_sv2::ERROR_CODE_DECLARE_MINING_JOB_STALE_CHAIN_TIP")
 	check(jdp.ErrorCodeDeclareMiningJobInvalidJob == "invalid-job", "job_declaration_sv2::ERROR_CODE_DECLARE_MINING_JOB_INVALID_JOB")
+	ext := sv2.Sv2ExtensionsConstants()
+	check(ext.ExtensionTypeExtensionsNegotiation == 0x0001, "extensions_sv2::EXTENSION_TYPE_EXTENSIONS_NEGOTIATION")
+	check(ext.ExtensionTypeWorkerHashrateTracking == 0x0002, "extensions_sv2::EXTENSION_TYPE_WORKER_HASHRATE_TRACKING")
+	check(ext.MessageTypeRequestExtensions == 0x00, "extensions_sv2::MESSAGE_TYPE_REQUEST_EXTENSIONS")
+	check(ext.MessageTypeRequestExtensionsSuccess == 0x01, "extensions_sv2::MESSAGE_TYPE_REQUEST_EXTENSIONS_SUCCESS")
+	check(ext.MessageTypeRequestExtensionsError == 0x02, "extensions_sv2::MESSAGE_TYPE_REQUEST_EXTENSIONS_ERROR")
+	check(ext.TlvFieldTypeUserIdentity == 0x01, "extensions_sv2::TLV_FIELD_TYPE_USER_IDENTITY")
+	check(ext.MaxUserIdentityLength == 32, "extensions_sv2::MAX_USER_IDENTITY_LENGTH")
+
+	// --- the user identity of Worker-Specific Hashrate Tracking ---
+
+	userIdentity := func(identity *sv2.Sv2UserIdentity, err error) *sv2.Sv2UserIdentity {
+		t.Helper()
+		if err != nil {
+			t.Fatalf("a user identity was refused: %v", err)
+		}
+		t.Cleanup(identity.Destroy)
+		return identity
+	}
+	// The reason a user identity is refused with.
+	identityRefused := func(_ *sv2.Sv2UserIdentity, err error, what string) string {
+		t.Helper()
+		var invalid *sv2.Sv2UserIdentityErrorInvalidUserIdentity
+		if !errors.As(err, &invalid) {
+			t.Fatalf("%s: expected InvalidUserIdentity, got %v", what, err)
+		}
+		return invalid.Reason
+	}
+	identity := userIdentity(sv2.NewSv2UserIdentity("Worker_001"))
+	check(identity.AsStr() == "Worker_001", "the string of a user identity")
+	check(bytes.Equal(identity.AsBytes(), []byte("Worker_001")), "the bytes of a user identity")
+	check(identity.Len() == 10, "the length of a user identity")
+	check(!identity.IsEmpty(), "a user identity of 10 bytes is empty")
+	identity = userIdentity(sv2.Sv2UserIdentityFromBytes([]byte("Worker_123")))
+	check(identity.AsStr() == "Worker_123", "the string of a user identity from bytes")
+	check(bytes.Equal(identity.AsBytes(), []byte("Worker_123")), "the bytes of a user identity from bytes")
+	check(identity.Len() == 10, "the length of a user identity from bytes")
+	check(!identity.IsEmpty(), "a user identity from 10 bytes is empty")
+	identity = userIdentity(sv2.NewSv2UserIdentity(""))
+	check(identity.IsEmpty(), "a user identity of no bytes is not empty")
+	check(identity.Len() == 0, "the length of an empty user identity")
+	check(userIdentity(sv2.Sv2UserIdentityFromBytes([]byte{})).IsEmpty(), "a user identity from no bytes is not empty")
+	check(userIdentity(sv2.NewSv2UserIdentity(strings.Repeat("x", 32))).Len() == 32, "a user identity of 32 characters")
+	check(userIdentity(sv2.Sv2UserIdentityFromBytes(bytes.Repeat([]byte("x"), 32))).Len() == 32, "a user identity of 32 bytes")
+	identity, err = sv2.NewSv2UserIdentity(strings.Repeat("x", 33))
+	check(identityRefused(identity, err, "a user identity of 33 characters") == "UserIdentity exceeds 32 bytes", "the reason of a user identity of 33 characters")
+	identity, err = sv2.Sv2UserIdentityFromBytes(bytes.Repeat([]byte("x"), 33))
+	check(identityRefused(identity, err, "a user identity of 33 bytes") == "UserIdentity exceeds 32 bytes", "the reason of a user identity of 33 bytes")
+	identity, err = sv2.NewSv2UserIdentity("w\u00f6rker")
+	check(identityRefused(identity, err, "a user identity that is not ASCII") == "UserIdentity holds a byte that is not printable ASCII", "the reason of a user identity that is not ASCII")
+	check(userIdentity(sv2.Sv2UserIdentityFromBytes([]byte{0x77, 0x20, 0x7E})).AsStr() == "w ~", "a user identity of the first and last printable bytes")
+	for _, b := range []byte{0x1F, 0x7F} {
+		identity, err = sv2.Sv2UserIdentityFromBytes([]byte{0x77, b})
+		check(identityRefused(identity, err, "a user identity with a byte that is not printable") == "UserIdentity holds a byte that is not printable ASCII", "the reason of a user identity with a byte that is not printable")
+	}
 }

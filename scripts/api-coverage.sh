@@ -12,7 +12,7 @@ HERE=$(cd "$(dirname "$0")/.." && pwd)
 NIGHTLY=${NIGHTLY:-nightly}
 TARGET_DIR=${CARGO_TARGET_DIR:-"$HERE/target"}/api
 # the crates whose public API the exported API is held to
-CRATES="channels_sv2 codec_sv2 common_messages_sv2 job_declaration_sv2 mining_sv2 template_distribution_sv2"
+CRATES="channels_sv2 codec_sv2 common_messages_sv2 extensions_sv2 job_declaration_sv2 mining_sv2 template_distribution_sv2"
 
 set --
 for crate in $CRATES; do

@@ -1,7 +1,8 @@
 # What the exported API does with each public item of the crates it exposes:
-# channels_sv2, codec_sv2 and the four subprotocol message crates.  The
+# channels_sv2, codec_sv2, the four subprotocol message crates and
+# extensions_sv2.  The
 # crates under codec_sv2 (noise_sv2, parsers_sv2, framing_sv2, binary_sv2,
-# buffer_sv2) are not listed: see "The exported API" in AGENTS.md.  The rule
+# buffer_sv2) are not listed: see "Which crates the exported API exposes" in AGENTS.md.  The rule
 # this file keeps is "The whole public API of the exposed crates" there.
 # scripts/api-coverage.py checks it against the crates and the sources
 # under src/:
@@ -24,12 +25,11 @@
 
 ########## left out: Rust's own means, with nothing for another language in them
 
-*::into_owned = ! 41 lifetime conversion: a record has no lifetime to shed
-*::as_owned = ! 41 lifetime conversion: a record has no lifetime to shed
-*_sv2::*Owned = ! 41 the owned mirror of a type, for Rust to keep it past the bytes it was read from
+*::into_owned = ! 44 lifetime conversion: a record has no lifetime to shed
+*::as_owned = ! 44 lifetime conversion: a record has no lifetime to shed
+*_sv2::*Owned = ! 44 the owned mirror of a type, for Rust to keep it past the bytes it was read from
 *_sv2::*Owned::* = ! 19 the same method on the owned mirror of a type
 codec_sv2::encoder::WithNoise::encode_transport_into = ! 1 encode_transport appending to a `&mut Vec<u8>` the caller keeps, to save an allocation; a byte array crosses the boundary by value, so there is no buffer of the caller to append to
-codec_sv2::Handshake::step_2_with_now = ! 1 step_2 given the time, which the crate has for `no_std` environments that have another source of time; the library is built with std and step_2 reads the system clock
 codec_sv2::Result = ! 1 a Rust alias
 channels_sv2::target::u256_to_block_hash = ! 1 conversion between two Rust types of the same 32 bytes
 channels_sv2::target::from_u128_to_u256 = ! 1 conversion between two Rust integer types
@@ -37,7 +37,7 @@ channels_sv2::target::bytes_to_hex = ! 1 hex formatting, which Python, C++ and G
 
 ########## left out: the frame header, which the session reads and writes
 
-*_sv2::CHANNEL_BIT_* = ! 41 the channel_msg bit of each message type, which the encoders set and parsers_sv2 checks when a frame is decoded
+*_sv2::CHANNEL_BIT_* = ! 44 the channel_msg bit of each message type, which the encoders set and parsers_sv2 checks when a frame is decoded
 
 ########## left out: the parts a channel or a session is built from and drives itself
 
@@ -54,11 +54,9 @@ channels_sv2::client::share_accounting::ShareAccounting::track_validated_share =
 channels_sv2::client::share_accounting::ShareAccounting::increment_blocks_found = ! 1 a channel's validate_share drives it; a channel hands its accounting out read-only
 channels_sv2::client::share_accounting::ShareAccounting::update_best_diff = ! 1 a channel's validate_share drives it; a channel hands its accounting out read-only
 channels_sv2::client::share_accounting::ShareAccounting::set_prev_hash = ! 1 a channel drives it when its chain tip changes; a channel hands its accounting out read-only
-*::with_capacity = ! 4 the size of the buffer_sv2 pool an encoder or a decoder keeps its frames in, which `new` sets to the crate's default; a frame that does not fit spills onto the heap
-codec_sv2::ENCRYPTED_SV2_FRAME_HEADER_SIZE = ! 1 a size of the wire format the session handles
-codec_sv2::SV2_FRAME_PLAINTEXT_CHUNK_SIZE = ! 1 a size of the wire format the session handles
-codec_sv2::ExpectsHandshakeMessage = ! 1 the trait that types a handshake state
-codec_sv2::ExpectsHandshakeMessage::EXPECTED_MESSAGE_SIZE = ! 1 the size of the handshake message a state waits for, which next_handshake_frame buffers by; the steps of Sv2CodecState take whole messages and refuse another length
+codec_sv2::ENCRYPTED_SV2_FRAME_HEADER_SIZE = ! 1 a size of the wire format the session handles: Sv2Decoder::buffer_size says how many bytes to read next, and Sv2Encoder::encode returns the header already sealed
+codec_sv2::SV2_FRAME_PLAINTEXT_CHUNK_SIZE = ! 1 a size of the wire format the session handles: Sv2Encoder::encode and Sv2Decoder::try_decode split a payload into chunks and join them again
+codec_sv2::ExpectsHandshakeMessage = ! 1 the trait that types a handshake state; its constant is bound for each state
 codec_sv2::encoder::WithNoise::encode_handshake = ! 1 the framing of a handshake message, which is none: step_0 and step_1 hand out whole messages
 codec_sv2::decoder::WithNoise::next_handshake_frame = ! 1 the framing of a handshake message, which is none: step_1 and step_2 take whole messages
 codec_sv2::HandshakeMessage = ! 1 a frame type of framing_sv2, re-exported: frames are not part of the exported API
@@ -67,21 +65,6 @@ codec_sv2::MessageFrame = ! 1 a frame type of framing_sv2, re-exported: frames a
 codec_sv2::SerializedFrame = ! 1 a frame type of framing_sv2 over the buffer of the session: frames are not part of the exported API, a decoder hands out the message of each
 codec_sv2::SizeHint = ! 1 a type of framing_sv2, re-exported: what a frame reports of its size, which the session reads
 
-########## left out: a helper that only reads or writes one field of a record
-
-mining_sv2::NewMiningJob::is_future = ! 1 reads the `ntime_start` field of the record, which is unset for a future job
-mining_sv2::NewMiningJob::set_future = ! 1 unsets the `ntime_start` field of the record, which is unset for a future job
-mining_sv2::NewMiningJob::set_no_future = ! 1 sets the `ntime_start` field of the record, which is unset for a future job
-mining_sv2::NewExtendedMiningJob::is_future = ! 1 reads the `ntime_start` field of the record, which is unset for a future job
-mining_sv2::NewExtendedMiningJob::set_future = ! 1 unsets the `ntime_start` field of the record, which is unset for a future job
-mining_sv2::NewExtendedMiningJob::set_no_future = ! 1 sets the `ntime_start` field of the record, which is unset for a future job
-mining_sv2::OpenStandardMiningChannel::get_request_id_as_u32 = ! 1 reads the `request_id` field of the record
-mining_sv2::OpenStandardMiningChannelSuccess::get_request_id_as_u32 = ! 1 reads the `request_id` field of the record
-mining_sv2::OpenExtendedMiningChannel::get_request_id_as_u32 = ! 1 reads the `request_id` field of the record
-mining_sv2::OpenStandardMiningChannel::update_id = ! 1 writes the `request_id` field of the record
-mining_sv2::OpenStandardMiningChannelSuccess::update_id = ! 1 writes the `request_id` field of the record
-channels_sv2::server::jobs::JobOrigin::template_id = ! 1 reads the `template_id` field of the NewTemplate that Sv2JobOrigin carries, and is unset for the other origins
-
 ########## the session: codec_sv2
 
 codec_sv2::Encoder = Sv2PlainEncoder
@@ -89,9 +72,11 @@ codec_sv2::Decoder = Sv2PlainDecoder
 codec_sv2::Decoded = Sv2PlainDecoder::try_decode, Sv2CodecError
 codec_sv2::encoder::WithoutNoise = Sv2PlainEncoder
 codec_sv2::encoder::WithoutNoise::new = Sv2PlainEncoder::new
+codec_sv2::encoder::WithoutNoise::with_capacity = Sv2PlainEncoder::with_capacity
 codec_sv2::encoder::WithoutNoise::encode = Sv2PlainEncoder::encode
 codec_sv2::decoder::WithoutNoise = Sv2PlainDecoder
 codec_sv2::decoder::WithoutNoise::new = Sv2PlainDecoder::new
+codec_sv2::decoder::WithoutNoise::with_capacity = Sv2PlainDecoder::with_capacity
 codec_sv2::decoder::WithoutNoise::next_frame = Sv2PlainDecoder::try_decode
 codec_sv2::decoder::WithoutNoise::read_buf = Sv2PlainDecoder::try_decode
 codec_sv2::decoder::WithoutNoise::read_len = Sv2PlainDecoder::buffer_size
@@ -102,18 +87,22 @@ codec_sv2::Handshake::responder = Sv2CodecState::new_responder, Sv2CodecState::n
 codec_sv2::Handshake::step_0 = Sv2CodecState::step_0
 codec_sv2::Handshake::step_1 = Sv2CodecState::step_1
 codec_sv2::Handshake::step_2 = Sv2CodecState::step_2
+codec_sv2::Handshake::step_2_with_now = Sv2CodecState::step_2_with_now
+codec_sv2::ExpectsHandshakeMessage::EXPECTED_MESSAGE_SIZE = sv2_codec_constants, CodecConstants
 codec_sv2::InitiatorSent = Sv2CodecState
 codec_sv2::Transport = Sv2CodecState, Sv2CodecState::handshake_complete
-codec_sv2::Transport::split = Sv2CodecState::step_1, Sv2CodecState::step_2
-codec_sv2::TransportEncryptState = Sv2CodecState
-codec_sv2::TransportDecryptState = Sv2CodecState
+codec_sv2::Transport::split = Sv2CodecState::step_1, Sv2CodecState::step_2  # the two halves stay in the one Sv2CodecState, behind its lock: an encode waits for a decode round on the same session
+codec_sv2::TransportEncryptState = Sv2CodecState  # see Transport::split
+codec_sv2::TransportDecryptState = Sv2CodecState  # see Transport::split
 codec_sv2::NoiseEncoder = Sv2Encoder
 codec_sv2::NoiseDecoder = Sv2Decoder
 codec_sv2::encoder::WithNoise = Sv2Encoder
 codec_sv2::encoder::WithNoise::new = Sv2Encoder::new
+codec_sv2::encoder::WithNoise::with_capacity = Sv2Encoder::with_capacity
 codec_sv2::encoder::WithNoise::encode_transport = Sv2Encoder::encode
 codec_sv2::decoder::WithNoise = Sv2Decoder
 codec_sv2::decoder::WithNoise::new = Sv2Decoder::new
+codec_sv2::decoder::WithNoise::with_capacity = Sv2Decoder::with_capacity
 codec_sv2::decoder::WithNoise::next_transport_frame = Sv2Decoder::try_decode
 codec_sv2::decoder::WithNoise::read_buf = Sv2Decoder::try_decode
 codec_sv2::decoder::WithNoise::read_len = Sv2Decoder::buffer_size
@@ -121,7 +110,7 @@ codec_sv2::decoder::WithNoise::advance = Sv2Decoder::try_decode
 codec_sv2::Decrypted = Sv2Decoder::try_decode, Sv2CodecError
 codec_sv2::Error = Sv2CodecError  # by what failed (a handshake step, a conversion, a decryption), not variant for variant
 
-########## messages: the subprotocol crates
+########## messages: the subprotocol crates and extensions_sv2
 
 common_messages_sv2::Protocol = SetupConnection, CommonMessagesConstants, sv2_common_messages_constants  # the `protocol` field, a number, and the three discriminants
 common_messages_sv2::ChannelEndpointChanged = ChannelEndpointChanged, Sv2Message
@@ -270,6 +259,34 @@ template_distribution_sv2::RequestTransactionDataError = RequestTransactionDataE
 template_distribution_sv2::RequestTransactionDataSuccess = RequestTransactionDataSuccess, Sv2Message
 template_distribution_sv2::SetNewPrevHash = SetNewPrevHashTemplateDistribution, Sv2Message
 template_distribution_sv2::SubmitSolution = SubmitSolution, Sv2Message
+mining_sv2::NewMiningJob::is_future = NewMiningJob  # the `ntime_start` field, unset for a future job
+mining_sv2::NewMiningJob::set_future = NewMiningJob  # unsets the `ntime_start` field
+mining_sv2::NewMiningJob::set_no_future = NewMiningJob  # sets the `ntime_start` field
+mining_sv2::NewExtendedMiningJob::is_future = NewExtendedMiningJob  # the `ntime_start` field, unset for a future job
+mining_sv2::NewExtendedMiningJob::set_future = NewExtendedMiningJob  # unsets the `ntime_start` field
+mining_sv2::NewExtendedMiningJob::set_no_future = NewExtendedMiningJob  # sets the `ntime_start` field
+mining_sv2::OpenStandardMiningChannel::get_request_id_as_u32 = OpenStandardMiningChannel  # the `request_id` field
+mining_sv2::OpenStandardMiningChannel::update_id = OpenStandardMiningChannel  # sets the `request_id` field
+mining_sv2::OpenStandardMiningChannelSuccess::get_request_id_as_u32 = OpenStandardMiningChannelSuccess  # the `request_id` field
+mining_sv2::OpenStandardMiningChannelSuccess::update_id = OpenStandardMiningChannelSuccess  # sets the `request_id` field
+mining_sv2::OpenExtendedMiningChannel::get_request_id_as_u32 = OpenExtendedMiningChannel  # the `request_id` field
+extensions_sv2::EXTENSION_TYPE_EXTENSIONS_NEGOTIATION = sv2_extensions_constants, ExtensionsConstants
+extensions_sv2::EXTENSION_TYPE_WORKER_HASHRATE_TRACKING = sv2_extensions_constants, ExtensionsConstants
+extensions_sv2::MAX_USER_IDENTITY_LENGTH = sv2_extensions_constants, ExtensionsConstants
+extensions_sv2::MESSAGE_TYPE_REQUEST_EXTENSIONS = sv2_extensions_constants, ExtensionsConstants
+extensions_sv2::MESSAGE_TYPE_REQUEST_EXTENSIONS_ERROR = sv2_extensions_constants, ExtensionsConstants
+extensions_sv2::MESSAGE_TYPE_REQUEST_EXTENSIONS_SUCCESS = sv2_extensions_constants, ExtensionsConstants
+extensions_sv2::TLV_FIELD_TYPE_USER_IDENTITY = sv2_extensions_constants, ExtensionsConstants
+extensions_sv2::UserIdentity = Sv2UserIdentity, Sv2UserIdentityError
+extensions_sv2::UserIdentity::new = Sv2UserIdentity::new
+extensions_sv2::UserIdentity::from_bytes = Sv2UserIdentity::from_bytes
+extensions_sv2::UserIdentity::as_str = Sv2UserIdentity::as_str
+extensions_sv2::UserIdentity::as_bytes = Sv2UserIdentity::as_bytes
+extensions_sv2::UserIdentity::len = Sv2UserIdentity::len
+extensions_sv2::UserIdentity::is_empty = Sv2UserIdentity::is_empty
+extensions_sv2::RequestExtensions = RequestExtensions, Sv2Message
+extensions_sv2::RequestExtensionsError = RequestExtensionsError, Sv2Message
+extensions_sv2::RequestExtensionsSuccess = RequestExtensionsSuccess, Sv2Message
 
 ########## channels_sv2
 
@@ -510,6 +527,7 @@ channels_sv2::server::group::GroupChannel::on_set_new_prev_hash = Sv2GroupChanne
 channels_sv2::server::group::GroupChannel::remove_channel_id = Sv2GroupChannelServer::remove_channel_id
 channels_sv2::server::group::GroupChannel::set_full_extranonce_size = Sv2GroupChannelServer::set_full_extranonce_size
 channels_sv2::server::jobs::JobOrigin = Sv2JobOrigin
+channels_sv2::server::jobs::JobOrigin::template_id = Sv2JobOrigin, NewTemplate  # the `template_id` field of the NewTemplate the origin carries; the other origins have none
 channels_sv2::server::jobs::PrebuiltJob = Sv2PrebuiltJob
 channels_sv2::server::jobs::error::ExtendedJobError = Sv2ExtendedJobError
 channels_sv2::server::jobs::error::JobFactoryError = Sv2JobFactoryError
@@ -578,7 +596,7 @@ channels_sv2::server::share_accounting::ShareAccounting::is_share_seen = ShareAc
 channels_sv2::server::share_accounting::ShareAccounting::should_acknowledge = ShareAccounting::should_acknowledge
 channels_sv2::server::share_accounting::ShareValidationError = ShareValidationError
 channels_sv2::server::share_accounting::ShareValidationResult = ShareValidationResult
-channels_sv2::server::standard::StandardChannel = Sv2StandardChannelServer
+channels_sv2::server::standard::StandardChannel = Sv2StandardChannelServer  # its field channel_id is public in the crate, alone among the channels' fields, and is read here through get_channel_id; nothing sets it
 channels_sv2::server::standard::StandardChannel::activate_future_job = Sv2StandardChannelServer::activate_future_job
 channels_sv2::server::standard::StandardChannel::close_partial_share_batch = Sv2StandardChannelServer::close_partial_share_batch
 channels_sv2::server::standard::StandardChannel::get_active_job = Sv2StandardChannelServer::get_active_job
