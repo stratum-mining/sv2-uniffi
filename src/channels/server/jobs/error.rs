@@ -1,11 +1,16 @@
+use crate::messages::error::Sv2MessageError;
 use channels_sv2::server::jobs::error::{ExtendedJobError, JobFactoryError, StandardJobError};
 use std::fmt::Display;
 
 /// The errors of the crate's `ExtendedJobError`, and what the wrapper of an extended job fails
-/// with itself: `LockError`.
+/// with itself: `LockError` and `FailedToConvertMessage`.
 #[derive(Debug, uniffi::Error)]
 pub enum Sv2ExtendedJobError {
     LockError,
+    /// A message handed over has a field that does not fit the protocol's field.
+    FailedToConvertMessage {
+        error: Sv2MessageError,
+    },
     FailedToDeserializeCoinbase,
     FailedToDeserializeCoinbaseOutputs,
     CoinbaseInputCountMismatch,
@@ -42,10 +47,14 @@ impl From<ExtendedJobError> for Sv2ExtendedJobError {
 }
 
 /// The errors of the crate's `StandardJobError`, and what the wrapper of a standard job fails
-/// with itself: `LockError`.
+/// with itself: `LockError` and `FailedToConvertMessage`.
 #[derive(Debug, uniffi::Error)]
 pub enum Sv2StandardJobError {
     LockError,
+    /// A message handed over has a field that does not fit the protocol's field.
+    FailedToConvertMessage {
+        error: Sv2MessageError,
+    },
     FailedToDeserializeCoinbaseOutputs,
     /// The job comes from a `SetCustomMiningJob`: it belongs to one extended channel, never to
     /// a group.
@@ -73,10 +82,23 @@ impl From<StandardJobError> for Sv2StandardJobError {
     }
 }
 
-/// The errors of the crate's `JobFactoryError`: why a channel could not build a job from a
-/// template, a custom job or a prebuilt job.
+/// The errors of the crate's `JobFactoryError`: why a channel, or a `Sv2JobFactory`, could not
+/// build a job from a template, a custom job or a prebuilt job. A `Sv2JobFactory` also fails
+/// with what its wrapper cannot hand to the crate: `LockError`, `FailedToConvertMessage`,
+/// `BadChainTip`, `BadPrebuiltJob` and `BadToken`.
 #[derive(Debug, uniffi::Error)]
 pub enum Sv2JobFactoryError {
+    LockError,
+    /// A message handed over has a field that does not fit the protocol's field.
+    FailedToConvertMessage {
+        error: Sv2MessageError,
+    },
+    /// The `prev_hash` of a chain tip is not 32 bytes.
+    BadChainTip,
+    /// A field of a prebuilt job does not fit the `NewExtendedMiningJob` field it stands for.
+    BadPrebuiltJob,
+    /// A mining job token is longer than 255 bytes.
+    BadToken,
     FailedToStripBip141,
     FailedToSerializeCoinbaseOutputs,
     FailedToSerializeCoinbasePrefix,
@@ -126,3 +148,17 @@ impl From<JobFactoryError> for Sv2JobFactoryError {
         }
     }
 }
+
+macro_rules! from_message_conversion_error {
+    ($error:ident) => {
+        impl From<Sv2MessageError> for $error {
+            fn from(error: Sv2MessageError) -> Self {
+                Self::FailedToConvertMessage { error }
+            }
+        }
+    };
+}
+
+from_message_conversion_error!(Sv2ExtendedJobError);
+from_message_conversion_error!(Sv2StandardJobError);
+from_message_conversion_error!(Sv2JobFactoryError);

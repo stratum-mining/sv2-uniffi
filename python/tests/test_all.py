@@ -18,6 +18,7 @@ from test_certificates import test_certificates
 from test_server_channels import test_server_channels
 from test_share_validation import test_share_validation
 from test_client_channels import test_client_channels
+from test_job_factory import test_job_factory
 
 def run_all_tests():
     """Run all tests and report results."""
@@ -76,8 +77,12 @@ def run_all_tests():
     print("\n12. Client Channels Test:")
     results.append(test_client_channels())
 
-    # Test 13: Self-contained Python examples
-    print("\n13. Example Smoke Tests:")
+    # Test 13: Job factory
+    print("\n13. Job Factory Test:")
+    results.append(test_job_factory())
+
+    # Test 14: Self-contained Python examples
+    print("\n14. Example Smoke Tests:")
     results.append(test_examples())
     
     # Summary

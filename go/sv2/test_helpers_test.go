@@ -330,6 +330,17 @@ func makeSetCustomMiningJob(ntime uint32) sv2.SetCustomMiningJob {
 	}
 }
 
+// some unwraps an optional object a call returned, and fails the call when there is none.
+func some[T any](object **T, err error) (*T, error) {
+	if err != nil {
+		return nil, err
+	}
+	if object == nil {
+		return nil, errors.New("no object returned")
+	}
+	return *object, nil
+}
+
 // variantOf returns the variant V of the error enum behind err, or nil.
 func variantOf[V any](err error) *V {
 	for ; err != nil; err = errors.Unwrap(err) {

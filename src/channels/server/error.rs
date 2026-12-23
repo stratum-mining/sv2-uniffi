@@ -16,8 +16,8 @@ pub enum Sv2ServerExtendedChannelError {
     LockError,
     /// A target is not 32 bytes.
     BadMaxTarget,
-    /// The extranonce prefix object was already given to a channel, or was built with
-    /// `from_wire`.
+    /// The extranonce prefix object was already given to a channel, was built with
+    /// `from_wire` or was converted with `convert_to_extranonce_prefix`.
     FailedToConsumeExtranoncePrefix,
     /// The `prev_hash` of a chain tip is not 32 bytes.
     BadChainTip,
@@ -26,8 +26,6 @@ pub enum Sv2ServerExtendedChannelError {
     FailedToConvertMessage {
         error: Sv2MessageError,
     },
-    /// The channel has no active job.
-    FailedToGetActiveJob,
     /// A share was refused. `error_code` is the value to send in `SubmitShares.Error`, unset
     /// for a refusal that has none.
     ShareValidationFailed {
@@ -84,8 +82,8 @@ pub enum Sv2ServerStandardChannelError {
     LockError,
     /// A target is not 32 bytes.
     BadMaxTarget,
-    /// The extranonce prefix object was already given to a channel, or was built with
-    /// `from_wire`.
+    /// The extranonce prefix object was already given to a channel, was built with
+    /// `from_wire` or was converted with `convert_to_extranonce_prefix`.
     FailedToConsumeExtranoncePrefix,
     /// The `prev_hash` of a chain tip is not 32 bytes.
     BadChainTip,
@@ -94,8 +92,6 @@ pub enum Sv2ServerStandardChannelError {
     FailedToConvertMessage {
         error: Sv2MessageError,
     },
-    /// The channel has no active job.
-    FailedToGetActiveJob,
     /// A share was refused. `error_code` is the value to send in `SubmitShares.Error`, unset
     /// for a refusal that has none.
     ShareValidationFailed {
@@ -149,8 +145,6 @@ pub enum Sv2ServerGroupChannelError {
     FailedToConvertMessage {
         error: Sv2MessageError,
     },
-    /// The group channel has no active job.
-    FailedToGetActiveJob,
     /// The full extranonce size of a joining channel is not the group's.
     FullExtranonceSizeMismatch,
     ChainTipNotSet,

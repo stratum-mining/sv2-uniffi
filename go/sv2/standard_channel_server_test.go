@@ -69,7 +69,7 @@ func TestStandardChannelServerLifecycle(t *testing.T) {
 		t.Fatalf("OnSetNewPrevHash failed: %v", err)
 	}
 
-	activeJob, err := channel.GetActiveJob()
+	activeJob, err := some(channel.GetActiveJob())
 	if err != nil {
 		t.Fatalf("GetActiveJob failed: %v", err)
 	}
@@ -94,7 +94,7 @@ func TestStandardChannelServerLifecycle(t *testing.T) {
 		t.Fatalf("OnNewTemplate(future=false) failed: %v", err)
 	}
 
-	activeJob2, err := channel.GetActiveJob()
+	activeJob2, err := some(channel.GetActiveJob())
 	if err != nil {
 		t.Fatalf("GetActiveJob after non-future template failed: %v", err)
 	}

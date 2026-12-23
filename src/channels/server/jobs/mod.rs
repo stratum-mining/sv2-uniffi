@@ -1,5 +1,6 @@
 pub mod error;
 pub mod extended;
+pub mod factory;
 pub mod standard;
 
 use crate::messages::{

@@ -159,7 +159,7 @@ func TestServerChannels(t *testing.T) {
 	if err := channel.OnSetNewPrevHash(makeSetNewPrevHash(channelsNtime)); err != nil {
 		t.Fatalf("OnSetNewPrevHash failed: %v", err)
 	}
-	templateJob, err := channel.GetActiveJob()
+	templateJob, err := some(channel.GetActiveJob())
 	if err != nil {
 		t.Fatalf("GetActiveJob failed: %v", err)
 	}
@@ -217,7 +217,7 @@ func TestServerChannels(t *testing.T) {
 	if err != nil {
 		t.Fatalf("OnPrebuiltJob(active) failed: %v", err)
 	}
-	activeJob, err := channel.GetActiveJob()
+	activeJob, err := some(channel.GetActiveJob())
 	if err != nil {
 		t.Fatalf("GetActiveJob failed: %v", err)
 	}
@@ -266,7 +266,7 @@ func TestServerChannels(t *testing.T) {
 	if err := channel.ActivateFutureJob(futureJobID, nextTip); err != nil {
 		t.Fatalf("ActivateFutureJob failed: %v", err)
 	}
-	if job, err := channel.GetActiveJob(); err != nil {
+	if job, err := some(channel.GetActiveJob()); err != nil {
 		t.Fatalf("GetActiveJob after ActivateFutureJob failed: %v", err)
 	} else {
 		id, _ := job.GetJobId()
@@ -382,7 +382,7 @@ func TestServerChannels(t *testing.T) {
 	if err := group.ActivateFutureJob(groupJobID, nextTip); err != nil {
 		t.Fatalf("group ActivateFutureJob failed: %v", err)
 	}
-	activeGroupJob, err := group.GetActiveJob()
+	activeGroupJob, err := some(group.GetActiveJob())
 	if err != nil {
 		t.Fatalf("group GetActiveJob failed: %v", err)
 	}
@@ -400,7 +400,7 @@ func TestServerChannels(t *testing.T) {
 		t.Fatalf("NewSv2ExtendedChannelServer(strict) failed: %v", err)
 	}
 	defer strict.Destroy()
-	looseJob, err := channel.GetActiveJob()
+	looseJob, err := some(channel.GetActiveJob())
 	if err != nil {
 		t.Fatalf("GetActiveJob failed: %v", err)
 	}
@@ -478,7 +478,7 @@ func TestServerChannels(t *testing.T) {
 	if err := standard.OnSetNewPrevHash(makeSetNewPrevHash(channelsNtime)); err != nil {
 		t.Fatalf("standard OnSetNewPrevHash failed: %v", err)
 	}
-	standardJob, err := standard.GetActiveJob()
+	standardJob, err := some(standard.GetActiveJob())
 	if err != nil {
 		t.Fatalf("standard GetActiveJob failed: %v", err)
 	}
@@ -614,7 +614,7 @@ func TestServerChannels(t *testing.T) {
 	if err := standard.ActivateFutureJob(standardPrebuiltID, nextTip); err != nil {
 		t.Fatalf("standard ActivateFutureJob failed: %v", err)
 	}
-	prebuiltStandardJob, err := standard.GetActiveJob()
+	prebuiltStandardJob, err := some(standard.GetActiveJob())
 	if err != nil {
 		t.Fatalf("standard GetActiveJob failed: %v", err)
 	}
