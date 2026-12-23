@@ -72,7 +72,7 @@ func main() {
 // handleClient runs the handshake and then answers messages until the client
 // disconnects.
 func handleClient(conn net.Conn) error {
-	responder, err := sv2.Sv2CodecStateNewResponder(authorityPublicKey, authorityPrivateKey, certValiditySecs)
+	responder, err := sv2.Sv2CodecStateNewResponderWithAuthority(authorityPrivateKey, certValiditySecs)
 	if err != nil {
 		return fmt.Errorf("create responder: %w", err)
 	}

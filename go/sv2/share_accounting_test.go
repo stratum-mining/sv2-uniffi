@@ -26,8 +26,8 @@ func assertInitialAccounting(t *testing.T, accounting *sv2.ShareAccounting, expe
 	if got := accounting.GetLastBatchAccepted(); got != 0 {
 		t.Fatalf("GetLastBatchAccepted() = %d, want 0", got)
 	}
-	if got := accounting.GetLastBatchWorkSum(); got != 0.0 {
-		t.Fatalf("GetLastBatchWorkSum() = %v, want 0.0", got)
+	if got := accounting.GetLastBatchWorkSum(); got != 0 {
+		t.Fatalf("GetLastBatchWorkSum() = %v, want 0", got)
 	}
 	if got := accounting.GetShareBatchSize(); got != expectedBatchSize {
 		t.Fatalf("GetShareBatchSize() = %d, want %d", got, expectedBatchSize)
@@ -44,13 +44,13 @@ func assertInitialAccounting(t *testing.T, accounting *sv2.ShareAccounting, expe
 }
 
 func TestShareAccounting(t *testing.T) {
-	extendedAllocator, err := sv2.NewSv2ExtranonceAllocator([]byte{0xff}, 22, 256)
+	extendedAllocator, err := sv2.NewSv2ExtranonceAllocator([]byte{0xff}, 22, 256, 0, testSeed(t))
 	if err != nil {
 		t.Fatalf("NewSv2ExtranonceAllocator(extended) failed: %v", err)
 	}
 	defer extendedAllocator.Destroy()
 
-	standardAllocator, err := sv2.NewSv2ExtranonceAllocator([]byte{0xff}, 32, 256)
+	standardAllocator, err := sv2.NewSv2ExtranonceAllocator([]byte{0xff}, 32, 256, 0, testSeed(t))
 	if err != nil {
 		t.Fatalf("NewSv2ExtranonceAllocator(standard) failed: %v", err)
 	}
@@ -79,6 +79,7 @@ func TestShareAccounting(t *testing.T) {
 		2,
 		1.0,
 		"test",
+		nil,
 	)
 	if err != nil {
 		t.Fatalf("NewSv2ExtendedChannelServer failed: %v", err)
@@ -94,6 +95,7 @@ func TestShareAccounting(t *testing.T) {
 		3,
 		1.0,
 		"test",
+		nil,
 	)
 	if err != nil {
 		t.Fatalf("NewSv2StandardChannelServer failed: %v", err)

@@ -44,7 +44,7 @@ pub struct OpenMiningChannelError {
 pub struct UpdateChannel {
     pub channel_id: u32,
     pub nominal_hash_rate: f32,
-    pub maximum_target: Vec<u8>,
+    pub max_target: Vec<u8>,
 }
 
 #[derive(uniffi::Record)]
@@ -105,7 +105,7 @@ pub struct SubmitSharesError {
 pub struct NewMiningJob {
     pub channel_id: u32,
     pub job_id: u32,
-    pub min_ntime: Option<u32>,
+    pub ntime_start: Option<u32>,
     pub version: u32,
     pub merkle_root: Vec<u8>,
 }
@@ -114,7 +114,7 @@ pub struct NewMiningJob {
 pub struct NewExtendedMiningJob {
     pub channel_id: u32,
     pub job_id: u32,
-    pub min_ntime: Option<u32>,
+    pub ntime_start: Option<u32>,
     pub version: u32,
     pub version_rolling_allowed: bool,
     pub merkle_path: Vec<Vec<u8>>,
@@ -127,7 +127,7 @@ pub struct SetNewPrevHashMining {
     pub channel_id: u32,
     pub job_id: u32,
     pub prev_hash: Vec<u8>,
-    pub min_ntime: u32,
+    pub ntime_start: u32,
     pub nbits: u32,
 }
 
@@ -138,7 +138,7 @@ pub struct SetCustomMiningJob {
     pub mining_job_token: Vec<u8>,
     pub version: u32,
     pub prev_hash: Vec<u8>,
-    pub min_ntime: u32,
+    pub ntime_start: u32,
     pub nbits: u32,
     pub coinbase_tx_version: u32,
     pub coinbase_prefix: Vec<u8>,
@@ -165,7 +165,7 @@ pub struct SetCustomMiningJobError {
 #[derive(uniffi::Record)]
 pub struct SetTarget {
     pub channel_id: u32,
-    pub maximum_target: Vec<u8>,
+    pub target: Vec<u8>,
 }
 
 #[derive(uniffi::Record)]

@@ -81,7 +81,9 @@ public:
         : extranonce_allocator(sv2::Sv2ExtranonceAllocator::init(
               static_prefix,
               FULL_EXTRANONCE_SIZE,
-              POOL_MAX_CHANNELS
+              POOL_MAX_CHANNELS,
+              0,
+              sv2cpp::example::random_seed()
           )),
           cached_future_template(std::move(cached_future_template)),
           cached_set_new_prev_hash_tdp(std::move(cached_set_new_prev_hash_tdp)),
@@ -93,6 +95,10 @@ public:
         if (extranonce_allocator == nullptr) {
             throw std::runtime_error("Sv2ExtranonceAllocator::init returned null");
         }
+        // Every prev_hash the channels are put on is reported to the allocator, which
+        // keeps the prefixes of closed channels reserved until enough newer ones have
+        // been reported.
+        extranonce_allocator->set_prev_hash(this->cached_set_new_prev_hash_tdp.prev_hash);
     }
 
     // A unified allocator to generate unique Extranonce Prefixes for downstream
@@ -138,6 +144,7 @@ public:
             group_channel = sv2::Sv2GroupChannelServer::init(
                 next_channel_id(),
                 FULL_EXTRANONCE_SIZE,
+                mining_server_context.version_rolling_allowed,
                 mining_server_context.pool_tag_string
             );
             if (group_channel == nullptr) {
@@ -234,7 +241,8 @@ std::vector<sv2::Sv2Message> bootstrap_standard_channel_server(
             open_standard_mining_channel_message.nominal_hash_rate,
             mining_server_context.share_batch_size,
             mining_server_context.expected_share_per_minute,
-            mining_server_context.pool_tag_string
+            mining_server_context.pool_tag_string,
+            std::nullopt
         );
     } catch (const sv2::Sv2ServerStandardChannelError &) {
         return {
@@ -346,7 +354,7 @@ std::vector<sv2::Sv2Message> bootstrap_standard_channel_server(
         .channel_id = new_standard_channel->get_channel_id(),
         .job_id = *future_standard_job_id,
         .prev_hash = mining_server_context.cached_set_new_prev_hash_tdp.prev_hash,
-        .min_ntime = mining_server_context.cached_set_new_prev_hash_tdp.header_timestamp,
+        .ntime_start = mining_server_context.cached_set_new_prev_hash_tdp.ntime_start,
         .nbits = mining_server_context.cached_set_new_prev_hash_tdp.nbits,
     };
 
@@ -436,9 +444,9 @@ std::string pretty_format(const sv2::NewMiningJob &message) {
         << "NewMiningJob("
         << "channel_id=" << message.channel_id
         << ", job_id=" << message.job_id
-        << ", min_ntime=";
-    if (message.min_ntime.has_value()) {
-        oss << *message.min_ntime;
+        << ", ntime_start=";
+    if (message.ntime_start.has_value()) {
+        oss << *message.ntime_start;
     } else {
         oss << "None";
     }
@@ -456,7 +464,7 @@ std::string pretty_format(const sv2::SetNewPrevHashMining &message) {
         << "channel_id=" << message.channel_id
         << ", job_id=" << message.job_id
         << ", prev_hash=" << pretty_bytes(message.prev_hash)
-        << ", min_ntime=" << message.min_ntime
+        << ", ntime_start=" << message.ntime_start
         << ", nbits=" << message.nbits
         << ")";
     return oss.str();
@@ -539,7 +547,7 @@ int main() {
                 .prev_hash = sv2cpp::example::bytes_from_hex(
                     "809F529E2C93330426149012CB31AB5A83D5E59F7D089EE41DCD9F4174010000"
                 ),
-                .header_timestamp = 1754401525,
+                .ntime_start = 1754401525,
                 .nbits = 503543726,
                 .target = sv2cpp::example::bytes_from_hex(
                     "000000000000000000000000000000000000000000000000000000AE77030000"

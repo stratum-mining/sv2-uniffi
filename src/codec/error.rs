@@ -6,18 +6,37 @@ pub enum Sv2CodecError {
     LockError,
     BadKey,
     FailedToCreateInitiator,
-    FailedToCreateResponder,
     FailedHandshakeStep0,
     FailedHandshakeStep1,
     FailedHandshakeStep2,
     BadInitiatorFrame,
     BadResponderFrame,
     FailedToConvertMessageToFrame,
+    /// The handshake is not complete, or a step of it failed: there is no session to encode or
+    /// decode with.
+    NotInTransportMode,
+    /// A frame was read and decrypted but is not a message: the session goes on with the next
+    /// frame.
     FailedToDecodeFrame,
-    FailedToGetFrameHeader,
-    Sv2MessagesError { error: Sv2MessageError },
+    /// A frame was read and decrypted, and is of an extension the crates do not know.
+    /// `extension_type` is without the channel_msg bit. The session goes on with the next
+    /// frame.
+    UnknownExtension {
+        extension_type: u16,
+    },
+    /// A frame failed to decrypt or to be read as a frame, now or earlier: the session cannot
+    /// read any further frame.
+    FailedToDecryptFrame,
+    /// A frame failed to encrypt: the session must not be used any further.
+    FailedToEncryptFrame,
+    Sv2MessagesError {
+        error: Sv2MessageError,
+    },
     MissingBytes,
-    InvalidDataSize { expected: u32, actual: u32 },
+    InvalidDataSize {
+        expected: u32,
+        actual: u32,
+    },
 }
 
 impl Display for Sv2CodecError {

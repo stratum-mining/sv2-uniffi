@@ -13,62 +13,66 @@ use crate::messages::{
     mining::*,
     template_distribution::*,
 };
-use binary_sv2::Sv2Option;
+use binary_sv2::Sv2OptionOwned;
 use common_messages_sv2::{
-    ChannelEndpointChanged as InnerChannelEndpointChanged, Protocol as InnerProtocol,
-    Reconnect as InnerReconnect, SetupConnection as InnerSetupConnection,
-    SetupConnectionError as InnerSetupConnectionError,
-    SetupConnectionSuccess as InnerSetupConnectionSuccess,
+    ChannelEndpointChangedOwned as InnerChannelEndpointChanged, Protocol as InnerProtocol,
+    ReconnectOwned as InnerReconnect, SetupConnectionErrorOwned as InnerSetupConnectionError,
+    SetupConnectionOwned as InnerSetupConnection,
+    SetupConnectionSuccessOwned as InnerSetupConnectionSuccess,
 };
 use job_declaration_sv2::{
-    AllocateMiningJobToken as InnerAllocateMiningJobToken,
-    AllocateMiningJobTokenSuccess as InnerAllocateMiningJobTokenSuccess,
-    DeclareMiningJob as InnerDeclareMiningJob, DeclareMiningJobError as InnerDeclareMiningJobError,
-    DeclareMiningJobSuccess as InnerDeclareMiningJobSuccess,
-    ProvideMissingTransactions as InnerProvideMissingTransactions,
-    ProvideMissingTransactionsSuccess as InnerProvideMissingTransactionsSuccess,
-    PushSolution as InnerPushSolution,
+    AllocateMiningJobTokenOwned as InnerAllocateMiningJobToken,
+    AllocateMiningJobTokenSuccessOwned as InnerAllocateMiningJobTokenSuccess,
+    DeclareMiningJobErrorOwned as InnerDeclareMiningJobError,
+    DeclareMiningJobOwned as InnerDeclareMiningJob,
+    DeclareMiningJobSuccessOwned as InnerDeclareMiningJobSuccess,
+    ProvideMissingTransactionsOwned as InnerProvideMissingTransactions,
+    ProvideMissingTransactionsSuccessOwned as InnerProvideMissingTransactionsSuccess,
+    PushSolutionOwned as InnerPushSolution,
 };
 use mining_sv2::{
-    CloseChannel as InnerCloseChannel, NewExtendedMiningJob as InnerNewExtendedMiningJob,
-    NewMiningJob as InnerNewMiningJob, OpenExtendedMiningChannel as InnerOpenExtendedMiningChannel,
-    OpenExtendedMiningChannelSuccess as InnerOpenExtendedMiningChannelSuccess,
-    OpenMiningChannelError as InnerOpenMiningChannelError,
-    OpenStandardMiningChannel as InnerOpenStandardMiningChannel,
-    OpenStandardMiningChannelSuccess as InnerOpenStandardMiningChannelSuccess,
-    SetCustomMiningJob as InnerSetCustomMiningJob,
-    SetCustomMiningJobError as InnerSetCustomMiningJobError,
-    SetCustomMiningJobSuccess as InnerSetCustomMiningJobSuccess,
-    SetExtranoncePrefix as InnerSetExtranoncePrefix, SetGroupChannel as InnerSetGroupChannel,
-    SetNewPrevHash as InnerSetNewPrevHashMp, SetTarget as InnerSetTarget,
-    SubmitSharesError as InnerSubmitSharesError, SubmitSharesExtended as InnerSubmitSharesExtended,
-    SubmitSharesStandard as InnerSubmitSharesStandard,
-    SubmitSharesSuccess as InnerSubmitSharesSuccess, UpdateChannel as InnerUpdateChannel,
-    UpdateChannelError as InnerUpdateChannelError,
+    CloseChannelOwned as InnerCloseChannel, NewExtendedMiningJobOwned as InnerNewExtendedMiningJob,
+    NewMiningJobOwned as InnerNewMiningJob,
+    OpenExtendedMiningChannelOwned as InnerOpenExtendedMiningChannel,
+    OpenExtendedMiningChannelSuccessOwned as InnerOpenExtendedMiningChannelSuccess,
+    OpenMiningChannelErrorOwned as InnerOpenMiningChannelError,
+    OpenStandardMiningChannelOwned as InnerOpenStandardMiningChannel,
+    OpenStandardMiningChannelSuccessOwned as InnerOpenStandardMiningChannelSuccess,
+    SetCustomMiningJobErrorOwned as InnerSetCustomMiningJobError,
+    SetCustomMiningJobOwned as InnerSetCustomMiningJob,
+    SetCustomMiningJobSuccessOwned as InnerSetCustomMiningJobSuccess,
+    SetExtranoncePrefixOwned as InnerSetExtranoncePrefix,
+    SetGroupChannelOwned as InnerSetGroupChannel, SetNewPrevHashOwned as InnerSetNewPrevHashMp,
+    SetTargetOwned as InnerSetTarget, SubmitSharesErrorOwned as InnerSubmitSharesError,
+    SubmitSharesExtendedOwned as InnerSubmitSharesExtended,
+    SubmitSharesStandardOwned as InnerSubmitSharesStandard,
+    SubmitSharesSuccessOwned as InnerSubmitSharesSuccess,
+    UpdateChannelErrorOwned as InnerUpdateChannelError, UpdateChannelOwned as InnerUpdateChannel,
 };
 use parsers_sv2::{
-    AnyMessage as InnerAnyMessage, CommonMessages as InnerCommonMessages,
-    Extensions as InnerExtensions, ExtensionsNegotiation as InnerExtensionsNegotiation,
-    JobDeclaration as InnerJobDeclarationMessages, Mining as InnerMiningMessages,
-    TemplateDistribution as InnerTemplateDistributionMessages,
+    AnyMessageOwned as InnerAnyMessage, CommonMessagesOwned as InnerCommonMessages,
+    ExtensionsNegotiationOwned as InnerExtensionsNegotiation, ExtensionsOwned as InnerExtensions,
+    JobDeclarationOwned as InnerJobDeclarationMessages, MiningOwned as InnerMiningMessages,
+    TemplateDistributionOwned as InnerTemplateDistributionMessages,
 };
 
 use template_distribution_sv2::{
-    CoinbaseOutputConstraints as InnerCoinbaseOutputConstraints, NewTemplate as InnerNewTemplate,
-    RequestTransactionData as InnerRequestTransactionData,
-    RequestTransactionDataError as InnerRequestTransactionDataError,
-    RequestTransactionDataSuccess as InnerRequestTransactionDataSuccess,
-    SetNewPrevHash as InnerSetNewPrevHashTemplateDistribution,
-    SubmitSolution as InnerSubmitSolution,
+    CoinbaseOutputConstraintsOwned as InnerCoinbaseOutputConstraints,
+    NewTemplateOwned as InnerNewTemplate,
+    RequestTransactionDataErrorOwned as InnerRequestTransactionDataError,
+    RequestTransactionDataOwned as InnerRequestTransactionData,
+    RequestTransactionDataSuccessOwned as InnerRequestTransactionDataSuccess,
+    SetNewPrevHashOwned as InnerSetNewPrevHashTemplateDistribution,
+    SubmitSolutionOwned as InnerSubmitSolution,
 };
 
 use extensions_sv2::{
-    RequestExtensions as InnerRequestExtensions,
-    RequestExtensionsError as InnerRequestExtensionsError,
-    RequestExtensionsSuccess as InnerRequestExtensionSuccess,
+    RequestExtensionsErrorOwned as InnerRequestExtensionsError,
+    RequestExtensionsOwned as InnerRequestExtensions,
+    RequestExtensionsSuccessOwned as InnerRequestExtensionSuccess,
 };
 
-use std::convert::{TryFrom, TryInto};
+use std::convert::TryInto;
 
 /// Provides UniFFI interfaces for every possible Sv2 message type.
 ///
@@ -215,15 +219,12 @@ pub enum Sv2Message {
 }
 
 /// Convert from UniFFI Sv2Message to internal InnerAnyMessage
-pub fn sv2_message_to_inner(
-    sv2_message: Sv2Message,
-) -> Result<InnerAnyMessage<'static>, Sv2MessageError> {
+pub fn sv2_message_to_inner(sv2_message: Sv2Message) -> Result<InnerAnyMessage, Sv2MessageError> {
     match sv2_message {
         Sv2Message::SetupConnection {
             message: setup_connection,
         } => {
-            let protocol = InnerProtocol::try_from(setup_connection.protocol)
-                .map_err(|_| Sv2MessageError::FailedToConvertProtocol)?;
+            let protocol = InnerProtocol::from(setup_connection.protocol);
             let inner_setup_connection = InnerSetupConnection {
                 protocol,
                 min_version: setup_connection.min_version,
@@ -254,7 +255,7 @@ pub fn sv2_message_to_inner(
             let inner_message = InnerAnyMessage::Common(InnerCommonMessages::SetupConnection(
                 inner_setup_connection,
             ));
-            Ok(inner_message.into_static())
+            Ok(inner_message)
         }
         Sv2Message::SetupConnectionSuccess {
             message: setup_connection_success,
@@ -266,7 +267,7 @@ pub fn sv2_message_to_inner(
             let inner_message = InnerAnyMessage::Common(
                 InnerCommonMessages::SetupConnectionSuccess(inner_setup_connection_success),
             );
-            Ok(inner_message.into_static())
+            Ok(inner_message)
         }
         Sv2Message::SetupConnectionError {
             message: setup_connection_error,
@@ -281,7 +282,7 @@ pub fn sv2_message_to_inner(
             let inner_message = InnerAnyMessage::Common(InnerCommonMessages::SetupConnectionError(
                 inner_setup_connection_error,
             ));
-            Ok(inner_message.into_static())
+            Ok(inner_message)
         }
         Sv2Message::ChannelEndpointChanged {
             message: channel_endpoint_changed,
@@ -292,7 +293,7 @@ pub fn sv2_message_to_inner(
             let inner_message = InnerAnyMessage::Common(
                 InnerCommonMessages::ChannelEndpointChanged(inner_channel_endpoint_changed),
             );
-            Ok(inner_message.into_static())
+            Ok(inner_message)
         }
         Sv2Message::Reconnect { message: reconnect } => {
             let inner_reconnect = InnerReconnect {
@@ -304,7 +305,7 @@ pub fn sv2_message_to_inner(
             };
             let inner_message =
                 InnerAnyMessage::Common(InnerCommonMessages::Reconnect(inner_reconnect));
-            Ok(inner_message.into_static())
+            Ok(inner_message)
         }
         Sv2Message::OpenStandardMiningChannel {
             message: open_standard_mining_channel,
@@ -314,7 +315,7 @@ pub fn sv2_message_to_inner(
                 .try_into()
                 .map_err(|_| Sv2MessageError::FailedToSerializeByteArray)?;
             let inner_open_standard_mining_channel = InnerOpenStandardMiningChannel {
-                request_id: open_standard_mining_channel.request_id.into(),
+                request_id: open_standard_mining_channel.request_id,
                 user_identity: open_standard_mining_channel
                     .user_identity
                     .try_into()
@@ -325,7 +326,7 @@ pub fn sv2_message_to_inner(
             let inner_message = InnerAnyMessage::Mining(
                 InnerMiningMessages::OpenStandardMiningChannel(inner_open_standard_mining_channel),
             );
-            Ok(inner_message.into_static())
+            Ok(inner_message)
         }
         Sv2Message::OpenStandardMiningChannelSuccess {
             message: open_standard_mining_channel_success,
@@ -336,7 +337,7 @@ pub fn sv2_message_to_inner(
                 .map_err(|_| Sv2MessageError::FailedToSerializeByteArray)?;
             let inner_open_standard_mining_channel_success =
                 InnerOpenStandardMiningChannelSuccess {
-                    request_id: open_standard_mining_channel_success.request_id.into(),
+                    request_id: open_standard_mining_channel_success.request_id,
                     channel_id: open_standard_mining_channel_success.channel_id,
                     target: target.into(),
                     extranonce_prefix: open_standard_mining_channel_success
@@ -349,7 +350,7 @@ pub fn sv2_message_to_inner(
                 InnerAnyMessage::Mining(InnerMiningMessages::OpenStandardMiningChannelSuccess(
                     inner_open_standard_mining_channel_success,
                 ));
-            Ok(inner_message.into_static())
+            Ok(inner_message)
         }
         Sv2Message::OpenExtendedMiningChannel {
             message: open_extended_mining_channel,
@@ -371,7 +372,7 @@ pub fn sv2_message_to_inner(
             let inner_message = InnerAnyMessage::Mining(
                 InnerMiningMessages::OpenExtendedMiningChannel(inner_open_extended_mining_channel),
             );
-            Ok(inner_message.into_static())
+            Ok(inner_message)
         }
         Sv2Message::OpenExtendedMiningChannelSuccess {
             message: open_extended_mining_channel_success,
@@ -396,7 +397,7 @@ pub fn sv2_message_to_inner(
                 InnerAnyMessage::Mining(InnerMiningMessages::OpenExtendedMiningChannelSuccess(
                     inner_open_extended_mining_channel_success,
                 ));
-            Ok(inner_message.into_static())
+            Ok(inner_message)
         }
         Sv2Message::OpenMiningChannelError {
             message: open_mining_channel_error,
@@ -411,23 +412,23 @@ pub fn sv2_message_to_inner(
             let inner_message = InnerAnyMessage::Mining(
                 InnerMiningMessages::OpenMiningChannelError(inner_open_mining_channel_error),
             );
-            Ok(inner_message.into_static())
+            Ok(inner_message)
         }
         Sv2Message::UpdateChannel {
             message: update_channel,
         } => {
-            let maximum_target: [u8; 32] = update_channel
-                .maximum_target
+            let max_target: [u8; 32] = update_channel
+                .max_target
                 .try_into()
                 .map_err(|_| Sv2MessageError::FailedToSerializeByteArray)?;
             let inner_update_channel = InnerUpdateChannel {
                 channel_id: update_channel.channel_id,
                 nominal_hash_rate: update_channel.nominal_hash_rate,
-                maximum_target: maximum_target.into(),
+                max_target: max_target.into(),
             };
             let inner_message =
                 InnerAnyMessage::Mining(InnerMiningMessages::UpdateChannel(inner_update_channel));
-            Ok(inner_message.into_static())
+            Ok(inner_message)
         }
         Sv2Message::UpdateChannelError {
             message: update_channel_error,
@@ -442,7 +443,7 @@ pub fn sv2_message_to_inner(
             let inner_message = InnerAnyMessage::Mining(InnerMiningMessages::UpdateChannelError(
                 inner_update_channel_error,
             ));
-            Ok(inner_message.into_static())
+            Ok(inner_message)
         }
         Sv2Message::CloseChannel {
             message: close_channel,
@@ -456,7 +457,7 @@ pub fn sv2_message_to_inner(
             };
             let inner_message =
                 InnerAnyMessage::Mining(InnerMiningMessages::CloseChannel(inner_close_channel));
-            Ok(inner_message.into_static())
+            Ok(inner_message)
         }
         Sv2Message::SetExtranoncePrefix {
             message: set_extranonce_prefix,
@@ -471,7 +472,7 @@ pub fn sv2_message_to_inner(
             let inner_message = InnerAnyMessage::Mining(InnerMiningMessages::SetExtranoncePrefix(
                 inner_set_extranonce_prefix,
             ));
-            Ok(inner_message.into_static())
+            Ok(inner_message)
         }
         Sv2Message::SubmitSharesStandard {
             message: submit_shares_standard,
@@ -487,7 +488,7 @@ pub fn sv2_message_to_inner(
             let inner_message = InnerAnyMessage::Mining(InnerMiningMessages::SubmitSharesStandard(
                 inner_submit_shares_standard,
             ));
-            Ok(inner_message.into_static())
+            Ok(inner_message)
         }
         Sv2Message::SubmitSharesExtended {
             message: submit_shares_extended,
@@ -507,7 +508,7 @@ pub fn sv2_message_to_inner(
             let inner_message = InnerAnyMessage::Mining(InnerMiningMessages::SubmitSharesExtended(
                 inner_submit_shares_extended,
             ));
-            Ok(inner_message.into_static())
+            Ok(inner_message)
         }
         Sv2Message::SubmitSharesSuccess {
             message: submit_shares_success,
@@ -521,7 +522,7 @@ pub fn sv2_message_to_inner(
             let inner_message = InnerAnyMessage::Mining(InnerMiningMessages::SubmitSharesSuccess(
                 inner_submit_shares_success,
             ));
-            Ok(inner_message.into_static())
+            Ok(inner_message)
         }
         Sv2Message::SubmitSharesError {
             message: submit_shares_error,
@@ -537,16 +538,16 @@ pub fn sv2_message_to_inner(
             let inner_message = InnerAnyMessage::Mining(InnerMiningMessages::SubmitSharesError(
                 inner_submit_shares_error,
             ));
-            Ok(inner_message.into_static())
+            Ok(inner_message)
         }
         Sv2Message::NewMiningJob {
             message: new_mining_job,
         } => {
-            let min_ntime = Sv2Option::new(new_mining_job.min_ntime);
+            let ntime_start = Sv2OptionOwned::new(new_mining_job.ntime_start);
             let inner_new_mining_job = InnerNewMiningJob {
                 channel_id: new_mining_job.channel_id,
                 job_id: new_mining_job.job_id,
-                min_ntime,
+                ntime_start,
                 version: new_mining_job.version,
                 merkle_root: new_mining_job
                     .merkle_root
@@ -555,7 +556,7 @@ pub fn sv2_message_to_inner(
             };
             let inner_message =
                 InnerAnyMessage::Mining(InnerMiningMessages::NewMiningJob(inner_new_mining_job));
-            Ok(inner_message.into_static())
+            Ok(inner_message)
         }
         Sv2Message::NewExtendedMiningJob {
             message: new_extended_mining_job,
@@ -568,12 +569,14 @@ pub fn sv2_message_to_inner(
                         .map_err(|_| Sv2MessageError::FailedToSerializeByteArray)
                 })
                 .collect::<Result<Vec<_>, _>>()?;
-            let merkle_path = merkle_path.into();
+            let merkle_path = merkle_path
+                .try_into()
+                .map_err(|_| Sv2MessageError::FailedToSerializeByteArray)?;
 
             let inner_new_extended_mining_job = InnerNewExtendedMiningJob {
                 channel_id: new_extended_mining_job.channel_id,
                 job_id: new_extended_mining_job.job_id,
-                min_ntime: Sv2Option::new(new_extended_mining_job.min_ntime),
+                ntime_start: Sv2OptionOwned::new(new_extended_mining_job.ntime_start),
                 version: new_extended_mining_job.version,
                 version_rolling_allowed: new_extended_mining_job.version_rolling_allowed,
                 merkle_path,
@@ -589,7 +592,7 @@ pub fn sv2_message_to_inner(
             let inner_message = InnerAnyMessage::Mining(InnerMiningMessages::NewExtendedMiningJob(
                 inner_new_extended_mining_job,
             ));
-            Ok(inner_message.into_static())
+            Ok(inner_message)
         }
         Sv2Message::SetNewPrevHashMining {
             message: set_new_prev_hash,
@@ -601,13 +604,13 @@ pub fn sv2_message_to_inner(
                     .prev_hash
                     .try_into()
                     .map_err(|_| Sv2MessageError::FailedToSerializeByteArray)?,
-                min_ntime: set_new_prev_hash.min_ntime,
+                ntime_start: set_new_prev_hash.ntime_start,
                 nbits: set_new_prev_hash.nbits,
             };
             let inner_message = InnerAnyMessage::Mining(InnerMiningMessages::SetNewPrevHash(
                 inner_set_new_prev_hash,
             ));
-            Ok(inner_message.into_static())
+            Ok(inner_message)
         }
         Sv2Message::SetCustomMiningJob {
             message: set_custom_mining_job,
@@ -620,7 +623,9 @@ pub fn sv2_message_to_inner(
                         .map_err(|_| Sv2MessageError::FailedToSerializeByteArray)
                 })
                 .collect::<Result<Vec<_>, _>>()?;
-            let merkle_path = merkle_path.into();
+            let merkle_path = merkle_path
+                .try_into()
+                .map_err(|_| Sv2MessageError::FailedToSerializeByteArray)?;
             let inner_set_custom_mining_job = InnerSetCustomMiningJob {
                 channel_id: set_custom_mining_job.channel_id,
                 request_id: set_custom_mining_job.request_id,
@@ -633,7 +638,7 @@ pub fn sv2_message_to_inner(
                     .prev_hash
                     .try_into()
                     .map_err(|_| Sv2MessageError::FailedToSerializeByteArray)?,
-                min_ntime: set_custom_mining_job.min_ntime,
+                ntime_start: set_custom_mining_job.ntime_start,
                 nbits: set_custom_mining_job.nbits,
                 coinbase_tx_version: set_custom_mining_job.coinbase_tx_version,
                 coinbase_prefix: set_custom_mining_job
@@ -651,7 +656,7 @@ pub fn sv2_message_to_inner(
             let inner_message = InnerAnyMessage::Mining(InnerMiningMessages::SetCustomMiningJob(
                 inner_set_custom_mining_job,
             ));
-            Ok(inner_message.into_static())
+            Ok(inner_message)
         }
         Sv2Message::SetCustomMiningJobSuccess {
             message: set_custom_mining_job_success,
@@ -664,7 +669,7 @@ pub fn sv2_message_to_inner(
             let inner_message = InnerAnyMessage::Mining(
                 InnerMiningMessages::SetCustomMiningJobSuccess(inner_set_custom_mining_job_success),
             );
-            Ok(inner_message.into_static())
+            Ok(inner_message)
         }
         Sv2Message::SetCustomMiningJobError {
             message: set_custom_mining_job_error,
@@ -680,33 +685,36 @@ pub fn sv2_message_to_inner(
             let inner_message = InnerAnyMessage::Mining(
                 InnerMiningMessages::SetCustomMiningJobError(inner_set_custom_mining_job_error),
             );
-            Ok(inner_message.into_static())
+            Ok(inner_message)
         }
         Sv2Message::SetTarget {
             message: set_target,
         } => {
             let inner_set_target = InnerSetTarget {
                 channel_id: set_target.channel_id,
-                maximum_target: set_target
-                    .maximum_target
+                target: set_target
+                    .target
                     .try_into()
                     .map_err(|_| Sv2MessageError::FailedToSerializeByteArray)?,
             };
             let inner_message =
                 InnerAnyMessage::Mining(InnerMiningMessages::SetTarget(inner_set_target));
-            Ok(inner_message.into_static())
+            Ok(inner_message)
         }
         Sv2Message::SetGroupChannel {
             message: set_group_channel,
         } => {
             let inner_set_group_channel = InnerSetGroupChannel {
                 group_channel_id: set_group_channel.group_channel_id,
-                channel_ids: set_group_channel.channel_ids.into(),
+                channel_ids: set_group_channel
+                    .channel_ids
+                    .try_into()
+                    .map_err(|_| Sv2MessageError::FailedToSerializeByteArray)?,
             };
             let inner_message = InnerAnyMessage::Mining(InnerMiningMessages::SetGroupChannel(
                 inner_set_group_channel,
             ));
-            Ok(inner_message.into_static())
+            Ok(inner_message)
         }
         Sv2Message::CoinbaseOutputConstraints {
             message: coinbase_output_constraints,
@@ -722,7 +730,7 @@ pub fn sv2_message_to_inner(
                     inner_coinbase_output_constraints,
                 ),
             );
-            Ok(inner_message.into_static())
+            Ok(inner_message)
         }
         Sv2Message::NewTemplate {
             message: new_template,
@@ -735,7 +743,9 @@ pub fn sv2_message_to_inner(
                         .map_err(|_| Sv2MessageError::FailedToSerializeByteArray)
                 })
                 .collect::<Result<Vec<_>, _>>()?;
-            let merkle_path = merkle_path.into();
+            let merkle_path = merkle_path
+                .try_into()
+                .map_err(|_| Sv2MessageError::FailedToSerializeByteArray)?;
             let inner_new_template = InnerNewTemplate {
                 template_id: new_template.template_id,
                 future_template: new_template.future_template,
@@ -758,7 +768,7 @@ pub fn sv2_message_to_inner(
             let inner_message = InnerAnyMessage::TemplateDistribution(
                 InnerTemplateDistributionMessages::NewTemplate(inner_new_template),
             );
-            Ok(inner_message.into_static())
+            Ok(inner_message)
         }
         Sv2Message::SetNewPrevHashTemplateDistribution {
             message: set_new_prev_hash_template_distribution,
@@ -770,7 +780,7 @@ pub fn sv2_message_to_inner(
                         .prev_hash
                         .try_into()
                         .map_err(|_| Sv2MessageError::FailedToSerializeByteArray)?,
-                    header_timestamp: set_new_prev_hash_template_distribution.header_timestamp,
+                    ntime_start: set_new_prev_hash_template_distribution.ntime_start,
                     n_bits: set_new_prev_hash_template_distribution.nbits,
                     target: set_new_prev_hash_template_distribution
                         .target
@@ -782,7 +792,7 @@ pub fn sv2_message_to_inner(
                     inner_set_new_prev_hash_template_distribution,
                 ),
             );
-            Ok(inner_message.into_static())
+            Ok(inner_message)
         }
         Sv2Message::RequestTransactionData {
             message: request_transaction_data,
@@ -795,7 +805,7 @@ pub fn sv2_message_to_inner(
                     inner_request_transaction_data,
                 ),
             );
-            Ok(inner_message.into_static())
+            Ok(inner_message)
         }
         Sv2Message::RequestTransactionDataSuccess {
             message: request_transaction_data_success,
@@ -808,7 +818,9 @@ pub fn sv2_message_to_inner(
                         .map_err(|_| Sv2MessageError::FailedToSerializeByteArray)
                 })
                 .collect::<Result<Vec<_>, _>>()?;
-            let transaction_list = transaction_list.into();
+            let transaction_list = transaction_list
+                .try_into()
+                .map_err(|_| Sv2MessageError::FailedToSerializeByteArray)?;
             let inner_request_transaction_data_success = InnerRequestTransactionDataSuccess {
                 template_id: request_transaction_data_success.template_id,
                 excess_data: request_transaction_data_success
@@ -822,7 +834,7 @@ pub fn sv2_message_to_inner(
                     inner_request_transaction_data_success,
                 ),
             );
-            Ok(inner_message.into_static())
+            Ok(inner_message)
         }
         Sv2Message::RequestTransactionDataError {
             message: request_transaction_data_error,
@@ -839,7 +851,7 @@ pub fn sv2_message_to_inner(
                     inner_request_transaction_data_error,
                 ),
             );
-            Ok(inner_message.into_static())
+            Ok(inner_message)
         }
         Sv2Message::SubmitSolution {
             message: submit_solution,
@@ -847,8 +859,8 @@ pub fn sv2_message_to_inner(
             let inner_submit_solution = InnerSubmitSolution {
                 template_id: submit_solution.template_id,
                 version: submit_solution.version,
-                header_timestamp: submit_solution.header_timestamp,
-                header_nonce: submit_solution.header_nonce,
+                ntime: submit_solution.ntime,
+                nonce: submit_solution.nonce,
                 coinbase_tx: submit_solution
                     .coinbase_tx
                     .try_into()
@@ -857,7 +869,7 @@ pub fn sv2_message_to_inner(
             let inner_message = InnerAnyMessage::TemplateDistribution(
                 InnerTemplateDistributionMessages::SubmitSolution(inner_submit_solution),
             );
-            Ok(inner_message.into_static())
+            Ok(inner_message)
         }
         Sv2Message::AllocateMiningJobToken {
             message: allocate_mining_job_token,
@@ -874,7 +886,7 @@ pub fn sv2_message_to_inner(
                     inner_allocate_mining_job_token,
                 ),
             );
-            Ok(inner_message.into_static())
+            Ok(inner_message)
         }
         Sv2Message::AllocateMiningJobTokenSuccess {
             message: allocate_mining_job_token_success,
@@ -895,7 +907,7 @@ pub fn sv2_message_to_inner(
                     inner_allocate_mining_job_token_success,
                 ),
             );
-            Ok(inner_message.into_static())
+            Ok(inner_message)
         }
         Sv2Message::DeclareMiningJob {
             message: declare_mining_job,
@@ -909,7 +921,9 @@ pub fn sv2_message_to_inner(
                         .map_err(|_| Sv2MessageError::FailedToSerializeByteArray)
                 })
                 .collect::<Result<Vec<_>, _>>()?;
-            let tx_ids_list = tx_ids_list.into();
+            let tx_ids_list = tx_ids_list
+                .try_into()
+                .map_err(|_| Sv2MessageError::FailedToSerializeByteArray)?;
             let inner_declare_mining_job = InnerDeclareMiningJob {
                 request_id: declare_mining_job.request_id,
                 mining_job_token: declare_mining_job
@@ -934,7 +948,7 @@ pub fn sv2_message_to_inner(
             let inner_message = InnerAnyMessage::JobDeclaration(
                 InnerJobDeclarationMessages::DeclareMiningJob(inner_declare_mining_job),
             );
-            Ok(inner_message.into_static())
+            Ok(inner_message)
         }
         Sv2Message::DeclareMiningJobSuccess {
             message: declare_mining_job_success,
@@ -951,7 +965,7 @@ pub fn sv2_message_to_inner(
                     inner_declare_mining_job_success,
                 ),
             );
-            Ok(inner_message.into_static())
+            Ok(inner_message)
         }
         Sv2Message::DeclareMiningJobError {
             message: declare_mining_job_error,
@@ -970,7 +984,7 @@ pub fn sv2_message_to_inner(
             let inner_message = InnerAnyMessage::JobDeclaration(
                 InnerJobDeclarationMessages::DeclareMiningJobError(inner_declare_mining_job_error),
             );
-            Ok(inner_message.into_static())
+            Ok(inner_message)
         }
         Sv2Message::ProvideMissingTransactions {
             message: provide_missing_transactions,
@@ -979,14 +993,15 @@ pub fn sv2_message_to_inner(
                 request_id: provide_missing_transactions.request_id,
                 unknown_tx_position_list: provide_missing_transactions
                     .unknown_tx_position_list
-                    .into(),
+                    .try_into()
+                    .map_err(|_| Sv2MessageError::FailedToSerializeByteArray)?,
             };
             let inner_message = InnerAnyMessage::JobDeclaration(
                 InnerJobDeclarationMessages::ProvideMissingTransactions(
                     inner_provide_missing_transactions,
                 ),
             );
-            Ok(inner_message.into_static())
+            Ok(inner_message)
         }
         Sv2Message::ProvideMissingTransactionsSuccess {
             message: provide_missing_transactions_success,
@@ -1002,14 +1017,16 @@ pub fn sv2_message_to_inner(
             let inner_provide_missing_transactions_success =
                 InnerProvideMissingTransactionsSuccess {
                     request_id: provide_missing_transactions_success.request_id,
-                    transaction_list: transaction_list.into(),
+                    transaction_list: transaction_list
+                        .try_into()
+                        .map_err(|_| Sv2MessageError::FailedToSerializeByteArray)?,
                 };
             let inner_message = InnerAnyMessage::JobDeclaration(
                 InnerJobDeclarationMessages::ProvideMissingTransactionsSuccess(
                     inner_provide_missing_transactions_success,
                 ),
             );
-            Ok(inner_message.into_static())
+            Ok(inner_message)
         }
         Sv2Message::PushSolution {
             message: push_solution,
@@ -1031,7 +1048,7 @@ pub fn sv2_message_to_inner(
             let inner_message = InnerAnyMessage::JobDeclaration(
                 InnerJobDeclarationMessages::PushSolution(inner_push_solution),
             );
-            Ok(inner_message.into_static())
+            Ok(inner_message)
         }
         Sv2Message::RequestExtensions {
             message: request_extension,
@@ -1039,12 +1056,15 @@ pub fn sv2_message_to_inner(
             let inner_request_extension =
                 InnerExtensionsNegotiation::RequestExtensions(InnerRequestExtensions {
                     request_id: request_extension.request_id,
-                    requested_extensions: request_extension.requested_extensions.into(),
+                    requested_extensions: request_extension
+                        .requested_extensions
+                        .try_into()
+                        .map_err(|_| Sv2MessageError::FailedToSerializeByteArray)?,
                 });
             let inner_message = InnerAnyMessage::Extensions(
                 InnerExtensions::ExtensionsNegotiation(inner_request_extension),
             );
-            Ok(inner_message.into_static())
+            Ok(inner_message)
         }
         Sv2Message::RequestExtensionsSuccess {
             message: request_extension_success,
@@ -1052,13 +1072,16 @@ pub fn sv2_message_to_inner(
             let inner_request_extension = InnerExtensionsNegotiation::RequestExtensionsSuccess(
                 InnerRequestExtensionSuccess {
                     request_id: request_extension_success.request_id,
-                    supported_extensions: request_extension_success.supported_extensions.into(),
+                    supported_extensions: request_extension_success
+                        .supported_extensions
+                        .try_into()
+                        .map_err(|_| Sv2MessageError::FailedToSerializeByteArray)?,
                 },
             );
             let inner_message = InnerAnyMessage::Extensions(
                 InnerExtensions::ExtensionsNegotiation(inner_request_extension),
             );
-            Ok(inner_message.into_static())
+            Ok(inner_message)
         }
         Sv2Message::RequestExtensionsError {
             message: request_extension_error,
@@ -1066,46 +1089,48 @@ pub fn sv2_message_to_inner(
             let inner_request_extension =
                 InnerExtensionsNegotiation::RequestExtensionsError(InnerRequestExtensionsError {
                     request_id: request_extension_error.request_id,
-                    unsupported_extensions: request_extension_error.unsupported_extensions.into(),
-                    required_extensions: request_extension_error.required_extensions.into(),
+                    unsupported_extensions: request_extension_error
+                        .unsupported_extensions
+                        .try_into()
+                        .map_err(|_| Sv2MessageError::FailedToSerializeByteArray)?,
+                    required_extensions: request_extension_error
+                        .required_extensions
+                        .try_into()
+                        .map_err(|_| Sv2MessageError::FailedToSerializeByteArray)?,
                 });
             let inner_message = InnerAnyMessage::Extensions(
                 InnerExtensions::ExtensionsNegotiation(inner_request_extension),
             );
-            Ok(inner_message.into_static())
+            Ok(inner_message)
         }
     }
 }
 
 /// Convert from internal InnerAnyMessage to UniFFI Sv2Messages
-pub fn inner_to_sv2_message(inner: &InnerAnyMessage<'static>) -> Sv2Message {
+pub fn inner_to_sv2_message(inner: &InnerAnyMessage) -> Sv2Message {
     match inner {
         InnerAnyMessage::Common(InnerCommonMessages::SetupConnection(inner_setup_connection)) => {
             Sv2Message::SetupConnection {
                 message: SetupConnection {
-                    protocol: inner_setup_connection.protocol as u8,
+                    protocol: inner_setup_connection.protocol.into(),
                     min_version: inner_setup_connection.min_version,
                     max_version: inner_setup_connection.max_version,
                     flags: inner_setup_connection.flags,
                     endpoint_host: String::from_utf8_lossy(
-                        inner_setup_connection.endpoint_host.inner_as_ref(),
+                        inner_setup_connection.endpoint_host.as_bytes(),
                     )
                     .to_string(),
                     endpoint_port: inner_setup_connection.endpoint_port,
-                    vendor: String::from_utf8_lossy(inner_setup_connection.vendor.inner_as_ref())
+                    vendor: String::from_utf8_lossy(inner_setup_connection.vendor.as_bytes())
                         .to_string(),
                     hardware_version: String::from_utf8_lossy(
-                        inner_setup_connection.hardware_version.inner_as_ref(),
+                        inner_setup_connection.hardware_version.as_bytes(),
                     )
                     .to_string(),
-                    firmware: String::from_utf8_lossy(
-                        inner_setup_connection.firmware.inner_as_ref(),
-                    )
-                    .to_string(),
-                    device_id: String::from_utf8_lossy(
-                        inner_setup_connection.device_id.inner_as_ref(),
-                    )
-                    .to_string(),
+                    firmware: String::from_utf8_lossy(inner_setup_connection.firmware.as_bytes())
+                        .to_string(),
+                    device_id: String::from_utf8_lossy(inner_setup_connection.device_id.as_bytes())
+                        .to_string(),
                 },
             }
         }
@@ -1123,7 +1148,7 @@ pub fn inner_to_sv2_message(inner: &InnerAnyMessage<'static>) -> Sv2Message {
             message: SetupConnectionError {
                 flags: inner_setup_connection_error.flags,
                 error_code: String::from_utf8_lossy(
-                    inner_setup_connection_error.error_code.inner_as_ref(),
+                    inner_setup_connection_error.error_code.as_bytes(),
                 )
                 .to_string(),
             },
@@ -1138,7 +1163,7 @@ pub fn inner_to_sv2_message(inner: &InnerAnyMessage<'static>) -> Sv2Message {
         InnerAnyMessage::Common(InnerCommonMessages::Reconnect(inner_reconnect)) => {
             Sv2Message::Reconnect {
                 message: Reconnect {
-                    new_host: String::from_utf8_lossy(inner_reconnect.new_host.inner_as_ref())
+                    new_host: String::from_utf8_lossy(inner_reconnect.new_host.as_bytes())
                         .to_string(),
                     new_port: inner_reconnect.new_port,
                 },
@@ -1147,28 +1172,17 @@ pub fn inner_to_sv2_message(inner: &InnerAnyMessage<'static>) -> Sv2Message {
         InnerAnyMessage::Mining(InnerMiningMessages::OpenStandardMiningChannel(
             inner_open_standard_mining_channel,
         )) => {
-            // Convert request_id from Inner<4 bytes> to u32
-            let request_id = u32::from_le_bytes(
-                inner_open_standard_mining_channel
-                    .request_id
-                    .inner_as_ref()
-                    .try_into()
-                    .expect("request_id should be exactly 4 bytes"),
-            );
-
             // Convert max_target from Inner<32 bytes> to Vec<u8>
             let max_target = inner_open_standard_mining_channel
                 .max_target
-                .inner_as_ref()
+                .as_bytes()
                 .to_vec();
 
             Sv2Message::OpenStandardMiningChannel {
                 message: OpenStandardMiningChannel {
-                    request_id,
+                    request_id: inner_open_standard_mining_channel.request_id,
                     user_identity: String::from_utf8_lossy(
-                        inner_open_standard_mining_channel
-                            .user_identity
-                            .inner_as_ref(),
+                        inner_open_standard_mining_channel.user_identity.as_bytes(),
                     )
                     .to_string(),
                     nominal_hash_rate: inner_open_standard_mining_channel.nominal_hash_rate,
@@ -1181,15 +1195,15 @@ pub fn inner_to_sv2_message(inner: &InnerAnyMessage<'static>) -> Sv2Message {
         )) => {
             let target = inner_open_standard_mining_channel_success
                 .target
-                .inner_as_ref()
+                .as_bytes()
                 .to_vec();
             let extranonce_prefix = inner_open_standard_mining_channel_success
                 .extranonce_prefix
-                .inner_as_ref()
+                .as_bytes()
                 .to_vec();
             Sv2Message::OpenStandardMiningChannelSuccess {
                 message: OpenStandardMiningChannelSuccess {
-                    request_id: (&inner_open_standard_mining_channel_success.request_id).into(),
+                    request_id: inner_open_standard_mining_channel_success.request_id,
                     channel_id: inner_open_standard_mining_channel_success.channel_id,
                     target,
                     extranonce_prefix,
@@ -1202,15 +1216,13 @@ pub fn inner_to_sv2_message(inner: &InnerAnyMessage<'static>) -> Sv2Message {
         )) => {
             let max_target = inner_open_extended_mining_channel
                 .max_target
-                .inner_as_ref()
+                .as_bytes()
                 .to_vec();
             Sv2Message::OpenExtendedMiningChannel {
                 message: OpenExtendedMiningChannel {
                     request_id: inner_open_extended_mining_channel.request_id,
                     user_identity: String::from_utf8_lossy(
-                        inner_open_extended_mining_channel
-                            .user_identity
-                            .inner_as_ref(),
+                        inner_open_extended_mining_channel.user_identity.as_bytes(),
                     )
                     .to_string(),
                     nominal_hash_rate: inner_open_extended_mining_channel.nominal_hash_rate,
@@ -1224,11 +1236,11 @@ pub fn inner_to_sv2_message(inner: &InnerAnyMessage<'static>) -> Sv2Message {
         )) => {
             let target = inner_open_extended_mining_channel_success
                 .target
-                .inner_as_ref()
+                .as_bytes()
                 .to_vec();
             let extranonce_prefix = inner_open_extended_mining_channel_success
                 .extranonce_prefix
-                .inner_as_ref()
+                .as_bytes()
                 .to_vec();
             Sv2Message::OpenExtendedMiningChannelSuccess {
                 message: OpenExtendedMiningChannelSuccess {
@@ -1247,18 +1259,18 @@ pub fn inner_to_sv2_message(inner: &InnerAnyMessage<'static>) -> Sv2Message {
             message: OpenMiningChannelError {
                 request_id: inner_open_mining_channel_error.request_id,
                 error_code: String::from_utf8_lossy(
-                    inner_open_mining_channel_error.error_code.inner_as_ref(),
+                    inner_open_mining_channel_error.error_code.as_bytes(),
                 )
                 .to_string(),
             },
         },
         InnerAnyMessage::Mining(InnerMiningMessages::UpdateChannel(inner_update_channel)) => {
-            let maximum_target = inner_update_channel.maximum_target.inner_as_ref().to_vec();
+            let max_target = inner_update_channel.max_target.as_bytes().to_vec();
             Sv2Message::UpdateChannel {
                 message: UpdateChannel {
                     channel_id: inner_update_channel.channel_id,
                     nominal_hash_rate: inner_update_channel.nominal_hash_rate,
-                    maximum_target,
+                    max_target,
                 },
             }
         }
@@ -1268,7 +1280,7 @@ pub fn inner_to_sv2_message(inner: &InnerAnyMessage<'static>) -> Sv2Message {
             message: UpdateChannelError {
                 channel_id: inner_update_channel_error.channel_id,
                 error_code: String::from_utf8_lossy(
-                    inner_update_channel_error.error_code.inner_as_ref(),
+                    inner_update_channel_error.error_code.as_bytes(),
                 )
                 .to_string(),
             },
@@ -1278,7 +1290,7 @@ pub fn inner_to_sv2_message(inner: &InnerAnyMessage<'static>) -> Sv2Message {
                 message: CloseChannel {
                     channel_id: inner_close_channel.channel_id,
                     reason_code: String::from_utf8_lossy(
-                        inner_close_channel.reason_code.inner_as_ref(),
+                        inner_close_channel.reason_code.as_bytes(),
                     )
                     .to_string(),
                 },
@@ -1291,7 +1303,7 @@ pub fn inner_to_sv2_message(inner: &InnerAnyMessage<'static>) -> Sv2Message {
                 channel_id: inner_set_extranonce_prefix.channel_id,
                 extranonce_prefix: inner_set_extranonce_prefix
                     .extranonce_prefix
-                    .inner_as_ref()
+                    .as_bytes()
                     .to_vec(),
             },
         },
@@ -1317,10 +1329,7 @@ pub fn inner_to_sv2_message(inner: &InnerAnyMessage<'static>) -> Sv2Message {
                 nonce: inner_submit_shares_extended.nonce,
                 ntime: inner_submit_shares_extended.ntime,
                 version: inner_submit_shares_extended.version,
-                extranonce: inner_submit_shares_extended
-                    .extranonce
-                    .inner_as_ref()
-                    .to_vec(),
+                extranonce: inner_submit_shares_extended.extranonce.as_bytes().to_vec(),
             },
         },
         InnerAnyMessage::Mining(InnerMiningMessages::SubmitSharesSuccess(
@@ -1340,19 +1349,19 @@ pub fn inner_to_sv2_message(inner: &InnerAnyMessage<'static>) -> Sv2Message {
                 channel_id: inner_submit_shares_error.channel_id,
                 sequence_number: inner_submit_shares_error.sequence_number,
                 error_code: String::from_utf8_lossy(
-                    inner_submit_shares_error.error_code.inner_as_ref(),
+                    inner_submit_shares_error.error_code.as_bytes(),
                 )
                 .to_string(),
             },
         },
         InnerAnyMessage::Mining(InnerMiningMessages::NewMiningJob(inner_new_mining_job)) => {
-            let merkle_root = inner_new_mining_job.merkle_root.inner_as_ref().to_vec();
-            let min_ntime = inner_new_mining_job.min_ntime.clone().into_inner();
+            let merkle_root = inner_new_mining_job.merkle_root.as_bytes().to_vec();
+            let ntime_start = inner_new_mining_job.ntime_start.clone().into_inner();
             Sv2Message::NewMiningJob {
                 message: NewMiningJob {
                     channel_id: inner_new_mining_job.channel_id,
                     job_id: inner_new_mining_job.job_id,
-                    min_ntime,
+                    ntime_start,
                     version: inner_new_mining_job.version,
                     merkle_root,
                 },
@@ -1366,25 +1375,28 @@ pub fn inner_to_sv2_message(inner: &InnerAnyMessage<'static>) -> Sv2Message {
                 .clone()
                 .into_inner()
                 .iter()
-                .map(|path| path.inner_as_ref().to_vec())
+                .map(|path| path.as_bytes().to_vec())
                 .collect();
-            let min_ntime = inner_new_extended_mining_job.min_ntime.clone().into_inner();
+            let ntime_start = inner_new_extended_mining_job
+                .ntime_start
+                .clone()
+                .into_inner();
 
             Sv2Message::NewExtendedMiningJob {
                 message: NewExtendedMiningJob {
                     channel_id: inner_new_extended_mining_job.channel_id,
                     job_id: inner_new_extended_mining_job.job_id,
-                    min_ntime,
+                    ntime_start,
                     version: inner_new_extended_mining_job.version,
                     version_rolling_allowed: inner_new_extended_mining_job.version_rolling_allowed,
                     merkle_path,
                     coinbase_tx_prefix: inner_new_extended_mining_job
                         .coinbase_tx_prefix
-                        .inner_as_ref()
+                        .as_bytes()
                         .to_vec(),
                     coinbase_tx_suffix: inner_new_extended_mining_job
                         .coinbase_tx_suffix
-                        .inner_as_ref()
+                        .as_bytes()
                         .to_vec(),
                 },
             }
@@ -1394,8 +1406,8 @@ pub fn inner_to_sv2_message(inner: &InnerAnyMessage<'static>) -> Sv2Message {
                 message: SetNewPrevHashMining {
                     channel_id: inner_set_new_prev_hash.channel_id,
                     job_id: inner_set_new_prev_hash.job_id,
-                    prev_hash: inner_set_new_prev_hash.prev_hash.inner_as_ref().to_vec(),
-                    min_ntime: inner_set_new_prev_hash.min_ntime,
+                    prev_hash: inner_set_new_prev_hash.prev_hash.as_bytes().to_vec(),
+                    ntime_start: inner_set_new_prev_hash.ntime_start,
                     nbits: inner_set_new_prev_hash.nbits,
                 },
             }
@@ -1408,30 +1420,27 @@ pub fn inner_to_sv2_message(inner: &InnerAnyMessage<'static>) -> Sv2Message {
                 .clone()
                 .into_inner()
                 .iter()
-                .map(|path| path.inner_as_ref().to_vec())
+                .map(|path| path.as_bytes().to_vec())
                 .collect();
             Sv2Message::SetCustomMiningJob {
                 message: SetCustomMiningJob {
                     channel_id: inner_set_custom_mining_job.channel_id,
                     request_id: inner_set_custom_mining_job.request_id,
-                    mining_job_token: inner_set_custom_mining_job.token.inner_as_ref().to_vec(),
+                    mining_job_token: inner_set_custom_mining_job.token.as_bytes().to_vec(),
                     version: inner_set_custom_mining_job.version,
-                    prev_hash: inner_set_custom_mining_job
-                        .prev_hash
-                        .inner_as_ref()
-                        .to_vec(),
-                    min_ntime: inner_set_custom_mining_job.min_ntime,
+                    prev_hash: inner_set_custom_mining_job.prev_hash.as_bytes().to_vec(),
+                    ntime_start: inner_set_custom_mining_job.ntime_start,
                     nbits: inner_set_custom_mining_job.nbits,
                     coinbase_tx_version: inner_set_custom_mining_job.coinbase_tx_version,
                     coinbase_prefix: inner_set_custom_mining_job
                         .coinbase_prefix
-                        .inner_as_ref()
+                        .as_bytes()
                         .to_vec(),
                     coinbase_tx_input_nsequence: inner_set_custom_mining_job
                         .coinbase_tx_input_n_sequence,
                     coinbase_tx_outputs: inner_set_custom_mining_job
                         .coinbase_tx_outputs
-                        .inner_as_ref()
+                        .as_bytes()
                         .to_vec(),
                     coinbase_tx_locktime: inner_set_custom_mining_job.coinbase_tx_locktime,
                     merkle_path,
@@ -1454,7 +1463,7 @@ pub fn inner_to_sv2_message(inner: &InnerAnyMessage<'static>) -> Sv2Message {
                 channel_id: inner_set_custom_mining_job_error.channel_id,
                 request_id: inner_set_custom_mining_job_error.request_id,
                 error_code: String::from_utf8_lossy(
-                    inner_set_custom_mining_job_error.error_code.inner_as_ref(),
+                    inner_set_custom_mining_job_error.error_code.as_bytes(),
                 )
                 .to_string(),
             },
@@ -1463,7 +1472,7 @@ pub fn inner_to_sv2_message(inner: &InnerAnyMessage<'static>) -> Sv2Message {
             Sv2Message::SetTarget {
                 message: SetTarget {
                     channel_id: inner_set_target.channel_id,
-                    maximum_target: inner_set_target.maximum_target.inner_as_ref().to_vec(),
+                    target: inner_set_target.target.as_bytes().to_vec(),
                 },
             }
         }
@@ -1500,7 +1509,7 @@ pub fn inner_to_sv2_message(inner: &InnerAnyMessage<'static>) -> Sv2Message {
                 .clone()
                 .into_inner()
                 .iter()
-                .map(|path| path.inner_as_ref().to_vec())
+                .map(|path| path.as_bytes().to_vec())
                 .collect();
             Sv2Message::NewTemplate {
                 message: NewTemplate {
@@ -1508,14 +1517,11 @@ pub fn inner_to_sv2_message(inner: &InnerAnyMessage<'static>) -> Sv2Message {
                     future_template: inner_new_template.future_template,
                     version: inner_new_template.version,
                     coinbase_tx_version: inner_new_template.coinbase_tx_version,
-                    coinbase_prefix: inner_new_template.coinbase_prefix.inner_as_ref().to_vec(),
+                    coinbase_prefix: inner_new_template.coinbase_prefix.as_bytes().to_vec(),
                     coinbase_tx_input_sequence: inner_new_template.coinbase_tx_input_sequence,
                     coinbase_tx_value_remaining: inner_new_template.coinbase_tx_value_remaining,
                     coinbase_tx_outputs_count: inner_new_template.coinbase_tx_outputs_count,
-                    coinbase_tx_outputs: inner_new_template
-                        .coinbase_tx_outputs
-                        .inner_as_ref()
-                        .to_vec(),
+                    coinbase_tx_outputs: inner_new_template.coinbase_tx_outputs.as_bytes().to_vec(),
                     coinbase_tx_locktime: inner_new_template.coinbase_tx_locktime,
                     merkle_path,
                 },
@@ -1530,13 +1536,13 @@ pub fn inner_to_sv2_message(inner: &InnerAnyMessage<'static>) -> Sv2Message {
                 template_id: inner_set_new_prev_hash_template_distribution.template_id,
                 prev_hash: inner_set_new_prev_hash_template_distribution
                     .prev_hash
-                    .inner_as_ref()
+                    .as_bytes()
                     .to_vec(),
-                header_timestamp: inner_set_new_prev_hash_template_distribution.header_timestamp,
+                ntime_start: inner_set_new_prev_hash_template_distribution.ntime_start,
                 nbits: inner_set_new_prev_hash_template_distribution.n_bits,
                 target: inner_set_new_prev_hash_template_distribution
                     .target
-                    .inner_as_ref()
+                    .as_bytes()
                     .to_vec(),
             },
         },
@@ -1556,16 +1562,15 @@ pub fn inner_to_sv2_message(inner: &InnerAnyMessage<'static>) -> Sv2Message {
         ) => {
             let transaction_list: Vec<_> = inner_request_transaction_data_success
                 .transaction_list
-                .inner_as_ref()
                 .iter()
-                .map(|tx| tx.to_vec())
+                .map(|tx| tx.as_bytes().to_vec())
                 .collect();
             Sv2Message::RequestTransactionDataSuccess {
                 message: RequestTransactionDataSuccess {
                     template_id: inner_request_transaction_data_success.template_id,
                     excess_data: inner_request_transaction_data_success
                         .excess_data
-                        .inner_as_ref()
+                        .as_bytes()
                         .to_vec(),
                     transaction_list,
                 },
@@ -1579,9 +1584,7 @@ pub fn inner_to_sv2_message(inner: &InnerAnyMessage<'static>) -> Sv2Message {
             message: RequestTransactionDataError {
                 template_id: inner_request_transaction_data_error.template_id,
                 error_code: String::from_utf8_lossy(
-                    inner_request_transaction_data_error
-                        .error_code
-                        .inner_as_ref(),
+                    inner_request_transaction_data_error.error_code.as_bytes(),
                 )
                 .to_string(),
             },
@@ -1592,9 +1595,9 @@ pub fn inner_to_sv2_message(inner: &InnerAnyMessage<'static>) -> Sv2Message {
             message: SubmitSolution {
                 template_id: inner_submit_solution.template_id,
                 version: inner_submit_solution.version,
-                header_timestamp: inner_submit_solution.header_timestamp,
-                header_nonce: inner_submit_solution.header_nonce,
-                coinbase_tx: inner_submit_solution.coinbase_tx.inner_as_ref().to_vec(),
+                ntime: inner_submit_solution.ntime,
+                nonce: inner_submit_solution.nonce,
+                coinbase_tx: inner_submit_solution.coinbase_tx.as_bytes().to_vec(),
             },
         },
         InnerAnyMessage::JobDeclaration(InnerJobDeclarationMessages::AllocateMiningJobToken(
@@ -1602,9 +1605,7 @@ pub fn inner_to_sv2_message(inner: &InnerAnyMessage<'static>) -> Sv2Message {
         )) => Sv2Message::AllocateMiningJobToken {
             message: AllocateMiningJobToken {
                 user_identifier: String::from_utf8_lossy(
-                    inner_allocate_mining_job_token
-                        .user_identifier
-                        .inner_as_ref(),
+                    inner_allocate_mining_job_token.user_identifier.as_bytes(),
                 )
                 .to_string(),
                 request_id: inner_allocate_mining_job_token.request_id,
@@ -1619,11 +1620,11 @@ pub fn inner_to_sv2_message(inner: &InnerAnyMessage<'static>) -> Sv2Message {
                 request_id: inner_allocate_mining_job_token_success.request_id,
                 mining_job_token: inner_allocate_mining_job_token_success
                     .mining_job_token
-                    .inner_as_ref()
+                    .as_bytes()
                     .to_vec(),
                 coinbase_tx_outputs: inner_allocate_mining_job_token_success
                     .coinbase_outputs
-                    .inner_as_ref()
+                    .as_bytes()
                     .to_vec(),
             },
         },
@@ -1632,28 +1633,27 @@ pub fn inner_to_sv2_message(inner: &InnerAnyMessage<'static>) -> Sv2Message {
         )) => {
             let tx_ids_list: Vec<_> = inner_declare_mining_job
                 .wtxid_list
-                .inner_as_ref()
                 .iter()
-                .map(|tx_id| tx_id.to_vec())
+                .map(|tx_id| tx_id.as_bytes().to_vec())
                 .collect();
             Sv2Message::DeclareMiningJob {
                 message: DeclareMiningJob {
                     request_id: inner_declare_mining_job.request_id,
                     mining_job_token: inner_declare_mining_job
                         .mining_job_token
-                        .inner_as_ref()
+                        .as_bytes()
                         .to_vec(),
                     version: inner_declare_mining_job.version,
                     coinbase_tx_prefix: inner_declare_mining_job
                         .coinbase_tx_prefix
-                        .inner_as_ref()
+                        .as_bytes()
                         .to_vec(),
                     coinbase_tx_suffix: inner_declare_mining_job
                         .coinbase_tx_suffix
-                        .inner_as_ref()
+                        .as_bytes()
                         .to_vec(),
                     wtxid_list: tx_ids_list,
-                    excess_data: inner_declare_mining_job.excess_data.inner_as_ref().to_vec(),
+                    excess_data: inner_declare_mining_job.excess_data.as_bytes().to_vec(),
                 },
             }
         }
@@ -1664,7 +1664,7 @@ pub fn inner_to_sv2_message(inner: &InnerAnyMessage<'static>) -> Sv2Message {
                 request_id: inner_declare_mining_job_success.request_id,
                 new_mining_job_token: inner_declare_mining_job_success
                     .new_mining_job_token
-                    .inner_as_ref()
+                    .as_bytes()
                     .to_vec(),
             },
         },
@@ -1674,12 +1674,12 @@ pub fn inner_to_sv2_message(inner: &InnerAnyMessage<'static>) -> Sv2Message {
             message: DeclareMiningJobError {
                 request_id: inner_declare_mining_job_error.request_id,
                 error_code: String::from_utf8_lossy(
-                    inner_declare_mining_job_error.error_code.inner_as_ref(),
+                    inner_declare_mining_job_error.error_code.as_bytes(),
                 )
                 .to_string(),
                 error_details: inner_declare_mining_job_error
                     .error_details
-                    .inner_as_ref()
+                    .as_bytes()
                     .to_vec(),
             },
         },
@@ -1706,9 +1706,8 @@ pub fn inner_to_sv2_message(inner: &InnerAnyMessage<'static>) -> Sv2Message {
         ) => {
             let transaction_list: Vec<_> = inner_provide_missing_transactions_success
                 .transaction_list
-                .inner_as_ref()
                 .iter()
-                .map(|tx| tx.to_vec())
+                .map(|tx| tx.as_bytes().to_vec())
                 .collect();
             Sv2Message::ProvideMissingTransactionsSuccess {
                 message: ProvideMissingTransactionsSuccess {
@@ -1721,8 +1720,8 @@ pub fn inner_to_sv2_message(inner: &InnerAnyMessage<'static>) -> Sv2Message {
             inner_push_solution,
         )) => Sv2Message::PushSolution {
             message: PushSolution {
-                extranonce: inner_push_solution.extranonce.inner_as_ref().to_vec(),
-                prev_hash: inner_push_solution.prev_hash.inner_as_ref().to_vec(),
+                extranonce: inner_push_solution.extranonce.as_bytes().to_vec(),
+                prev_hash: inner_push_solution.prev_hash.as_bytes().to_vec(),
                 nonce: inner_push_solution.nonce,
                 ntime: inner_push_solution.ntime,
                 nbits: inner_push_solution.nbits,
@@ -1763,5 +1762,30 @@ pub fn inner_to_sv2_message(inner: &InnerAnyMessage<'static>) -> Sv2Message {
                     .into_inner(),
             },
         },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn oversized_sequence_is_an_error() {
+        let message = Sv2Message::NewExtendedMiningJob {
+            message: NewExtendedMiningJob {
+                channel_id: 0,
+                job_id: 0,
+                ntime_start: None,
+                version: 0,
+                version_rolling_allowed: true,
+                merkle_path: vec![vec![0; 32]; 256],
+                coinbase_tx_prefix: vec![],
+                coinbase_tx_suffix: vec![],
+            },
+        };
+        assert!(matches!(
+            sv2_message_to_inner(message),
+            Err(Sv2MessageError::FailedToSerializeByteArray)
+        ));
     }
 }

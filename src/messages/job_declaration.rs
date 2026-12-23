@@ -47,6 +47,9 @@ pub struct ProvideMissingTransactionsSuccess {
     pub transaction_list: Vec<Vec<u8>>,
 }
 
+/// On the wire `nonce` comes before `ntime`, as the specification has it. The `job_declaration_sv2`
+/// released before stratum v1.10.0 wrote them the other way around, so the two do not read
+/// each other's.
 #[derive(uniffi::Record)]
 pub struct PushSolution {
     pub extranonce: Vec<u8>,

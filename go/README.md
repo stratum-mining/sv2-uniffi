@@ -71,4 +71,4 @@ Every object of the bindings (`Sv2CodecState`, `Sv2Encoder`, `Sv2Decoder`, `Sv2E
 In a long-running server, call `Destroy()` rather than waiting for the garbage collector:
 
 - **Short-lived objects** (extranonce prefixes, jobs, share accounting snapshots, codec objects): `defer obj.Destroy()` right after creating them. Destroying an `Sv2ExtranoncePrefix` after a channel constructor has consumed it is safe.
-- **Closed server channels:** destroying a channel returns its extranonce prefix to the `Sv2ExtranonceAllocator` at once, while the hashes of accepted shares are kept per channel. Keep a closed channel until the next chain tip before destroying it, so that a new channel cannot get the same prefix under the same tip. This goes away with `channels_sv2` 10 ([stratum#2515](https://github.com/stratum-mining/stratum/issues/2515)).
+- **Closed server channels:** destroying a channel drops its extranonce prefix, which the `Sv2ExtranonceAllocator` keeps reserved until it has been told enough new `prev_hash`es through `SetPrevHash`. Call `SetPrevHash` with every `prev_hash` the channels are put on, or the allocator runs out of prefixes.

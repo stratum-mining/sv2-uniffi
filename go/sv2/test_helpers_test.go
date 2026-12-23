@@ -2,6 +2,7 @@ package sv2_test
 
 import (
 	"bytes"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"testing"
@@ -13,6 +14,16 @@ const (
 	satsAvailableInTemplate = uint64(5_000_000_000)
 	clientSearchSpaceBytes  = uint16(20)
 )
+
+// testSeed draws the 16 bytes an extranonce allocator derives its prefixes from.
+func testSeed(t *testing.T) []byte {
+	t.Helper()
+	seed := make([]byte, 16)
+	if _, err := rand.Read(seed); err != nil {
+		t.Fatalf("rand.Read failed: %v", err)
+	}
+	return seed
+}
 
 func repeatedByte(b byte, count int) []byte {
 	return bytes.Repeat([]byte{b}, count)
@@ -58,10 +69,10 @@ func completeHandshake(t *testing.T) *completedHandshake {
 		t.Fatalf("Sv2CodecStateNewInitiator failed: %v", err)
 	}
 
-	responder, err := sv2.Sv2CodecStateNewResponder(authorityPublicKey(), authorityPrivateKey(), 86400)
+	responder, err := sv2.Sv2CodecStateNewResponderWithAuthority(authorityPrivateKey(), 86400)
 	if err != nil {
 		initiator.Destroy()
-		t.Fatalf("Sv2CodecStateNewResponder failed: %v", err)
+		t.Fatalf("Sv2CodecStateNewResponderWithAuthority failed: %v", err)
 	}
 
 	step0Frame, err := initiator.Step0()
@@ -292,11 +303,11 @@ func makeTxOutput() sv2.TxOutput {
 
 func makeSetNewPrevHash(ntime uint32) sv2.SetNewPrevHashTemplateDistribution {
 	return sv2.SetNewPrevHashTemplateDistribution{
-		TemplateId:      1,
-		PrevHash:        prevHashBytes(),
-		HeaderTimestamp: ntime,
-		Nbits:           503543726,
-		Target:          targetBytes(),
+		TemplateId: 1,
+		PrevHash:   prevHashBytes(),
+		NtimeStart: ntime,
+		Nbits:      503543726,
+		Target:     targetBytes(),
 	}
 }
 
@@ -307,7 +318,7 @@ func makeSetCustomMiningJob(ntime uint32) sv2.SetCustomMiningJob {
 		MiningJobToken:           []byte{},
 		Version:                  536870912,
 		PrevHash:                 prevHashBytes(),
-		MinNtime:                 ntime,
+		NtimeStart:               ntime,
 		Nbits:                    503543726,
 		CoinbaseTxVersion:        2,
 		CoinbasePrefix:           repeatedByte(0x00, 32),

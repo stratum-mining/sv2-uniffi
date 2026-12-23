@@ -540,7 +540,7 @@ void listen_for_messages(
                 << std::endl;
             std::cout
                 << "  - Header timestamp: "
-                << prev_hash_data.header_timestamp
+                << prev_hash_data.ntime_start
                 << std::endl;
         } else {
             // For other message types, print only the type.

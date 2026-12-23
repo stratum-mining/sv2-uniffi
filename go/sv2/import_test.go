@@ -37,7 +37,7 @@ func TestImportSmoke(t *testing.T) {
 		t.Fatalf("unexpected endpoint host: got %q, want %q", setupVariant.Message.EndpointHost, "test.example.com")
 	}
 
-	allocator, err := sv2.NewSv2ExtranonceAllocator([]byte{0xff}, 10, 256)
+	allocator, err := sv2.NewSv2ExtranonceAllocator([]byte{0xff}, 10, 256, 0, testSeed(t))
 	if err != nil {
 		t.Fatalf("NewSv2ExtranonceAllocator failed: %v", err)
 	}

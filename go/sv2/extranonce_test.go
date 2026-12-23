@@ -21,7 +21,7 @@ func TestExtranonceAllocator(t *testing.T) {
 
 	totalExtranonceLen := uint32(len(localPrefixBytes)) + localIndexBytes + clientSearchBytes
 
-	allocator, err := sv2.NewSv2ExtranonceAllocator(localPrefixBytes, totalExtranonceLen, maxChannels)
+	allocator, err := sv2.NewSv2ExtranonceAllocator(localPrefixBytes, totalExtranonceLen, maxChannels, 0, testSeed(t))
 	if err != nil {
 		t.Fatalf("NewSv2ExtranonceAllocator failed: %v", err)
 	}
@@ -109,9 +109,9 @@ func TestExtranonceAllocator(t *testing.T) {
 	}
 }
 
-func TestChannelSlotRetainedUntilDestroy(t *testing.T) {
-	// Capacity of 1 channel verifies deterministic slot retention until explicit Destroy().
-	allocator, err := sv2.NewSv2ExtranonceAllocator([]byte{0xaa}, 22, 1)
+func TestChannelSlotReleasedOnceItsPrevHashesAreForgotten(t *testing.T) {
+	// Capacity of 1 channel: a second allocation succeeds only once the slot is released.
+	allocator, err := sv2.NewSv2ExtranonceAllocator([]byte{0xaa}, 22, 1, 0, testSeed(t))
 	if err != nil {
 		t.Fatalf("NewSv2ExtranonceAllocator failed: %v", err)
 	}
@@ -135,6 +135,7 @@ func TestChannelSlotRetainedUntilDestroy(t *testing.T) {
 		1,
 		1.0,
 		"pool",
+		nil,
 	)
 	if err != nil {
 		t.Fatalf("NewSv2ExtendedChannelServer failed: %v", err)
@@ -153,15 +154,43 @@ func TestChannelSlotRetainedUntilDestroy(t *testing.T) {
 	}
 	runtime.KeepAlive(channel)
 
-	// Calling Destroy() deterministically releases the slot immediately without waiting for Go GC.
+	// Destroy() drops the channel's prefix without waiting for Go GC, but its slot stays
+	// reserved: shares may have been accepted on it under the prev_hashes still tracked.
 	channel.Destroy()
 	if got, err := allocator.AllocatedCount(); err != nil || got != 0 {
 		t.Fatalf("AllocatedCount() after channel.Destroy() = (%d, %v), want (0, nil)", got, err)
 	}
+	if _, err := allocator.AllocateExtended(20); !errors.Is(err, sv2.ErrSv2ExtranonceAllocatorErrorCapacityExhausted) {
+		t.Fatalf("expected CapacityExhausted while the slot is reserved, got %v", err)
+	}
 
+	// The first prev_hash told is the one the prefix was dropped under, and the allocator
+	// tracks it for as long as it is the current one or one of the 3 left before it.
+	for i := byte(1); i <= 4; i++ {
+		if err := allocator.SetPrevHash(repeatedByte(i, 32)); err != nil {
+			t.Fatalf("SetPrevHash failed: %v", err)
+		}
+		if _, err := allocator.AllocateExtended(20); !errors.Is(err, sv2.ErrSv2ExtranonceAllocatorErrorCapacityExhausted) {
+			t.Fatalf("expected CapacityExhausted after prev_hash %d, got %v", i, err)
+		}
+	}
+	if err := allocator.SetPrevHash(repeatedByte(5, 32)); err != nil {
+		t.Fatalf("SetPrevHash failed: %v", err)
+	}
 	reallocated, err := allocator.AllocateExtended(20)
 	if err != nil {
-		t.Fatalf("reallocation after channel.Destroy() failed: %v", err)
+		t.Fatalf("AllocateExtended after the slot was released failed: %v", err)
 	}
 	reallocated.Destroy()
+
+	if err := allocator.SetPrevHash([]byte{0x00}); !errors.Is(err, sv2.ErrSv2ExtranonceAllocatorErrorInvalidPrevHash) {
+		t.Fatalf("expected InvalidPrevHash for a short prev_hash, got %v", err)
+	}
+}
+
+func TestAllocatorSeed(t *testing.T) {
+	// The seed is 16 bytes.
+	if _, err := sv2.NewSv2ExtranonceAllocator([]byte{0xaa}, 12, 1, 2, []byte{0x01, 0x02}); !errors.Is(err, sv2.ErrSv2ExtranonceAllocatorErrorInvalidSeed) {
+		t.Fatalf("expected InvalidSeed for a seed of 2 bytes, got %v", err)
+	}
 }

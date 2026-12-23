@@ -27,7 +27,9 @@ int main() {
         auto allocator = sv2::Sv2ExtranonceAllocator::init(
             local_prefix_bytes,
             total_extranonce_len,
-            max_channels
+            max_channels,
+            0,
+            sv2cpp::test::random_seed()
         );
 
         require(allocator != nullptr, "Sv2ExtranonceAllocator::init returned null");

@@ -12,17 +12,13 @@ func TestErrorHandling(t *testing.T) {
 		t.Fatalf("expected ErrSv2CodecErrorBadKey for initiator key, got %v", err)
 	}
 
-	if _, err := sv2.Sv2CodecStateNewResponder([]byte("bad_public"), authorityPrivateKey(), 86400); !errors.Is(err, sv2.ErrSv2CodecErrorBadKey) {
-		t.Fatalf("expected ErrSv2CodecErrorBadKey for responder public key, got %v", err)
-	}
-
-	if _, err := sv2.Sv2CodecStateNewResponder(authorityPublicKey(), []byte("bad_private"), 86400); !errors.Is(err, sv2.ErrSv2CodecErrorBadKey) {
+	if _, err := sv2.Sv2CodecStateNewResponderWithAuthority([]byte("bad_private"), 86400); !errors.Is(err, sv2.ErrSv2CodecErrorBadKey) {
 		t.Fatalf("expected ErrSv2CodecErrorBadKey for responder private key, got %v", err)
 	}
 
-	responder, err := sv2.Sv2CodecStateNewResponder(authorityPublicKey(), authorityPrivateKey(), 86400)
+	responder, err := sv2.Sv2CodecStateNewResponderWithAuthority(authorityPrivateKey(), 86400)
 	if err != nil {
-		t.Fatalf("Sv2CodecStateNewResponder failed: %v", err)
+		t.Fatalf("Sv2CodecStateNewResponderWithAuthority failed: %v", err)
 	}
 	defer responder.Destroy()
 
@@ -30,7 +26,7 @@ func TestErrorHandling(t *testing.T) {
 		t.Fatalf("expected ErrSv2CodecErrorBadInitiatorFrame for Step1, got %v", err)
 	}
 
-	allocator, err := sv2.NewSv2ExtranonceAllocator([]byte{0xff}, 10, 256)
+	allocator, err := sv2.NewSv2ExtranonceAllocator([]byte{0xff}, 10, 256, 0, testSeed(t))
 	if err != nil {
 		t.Fatalf("NewSv2ExtranonceAllocator failed: %v", err)
 	}

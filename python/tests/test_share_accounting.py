@@ -4,6 +4,7 @@ Share accounting tests for sv2-uniffi.
 Tests that server channel wrappers expose read-only share accounting snapshots.
 """
 
+import os
 import traceback
 
 
@@ -37,11 +38,15 @@ def test_share_accounting():
             local_prefix_bytes=b"\xFF",
             total_extranonce_len=22,
             max_channels=256,
+            random_len=0,
+            seed=os.urandom(16),
         )
         standard_extranonce_allocator = Sv2ExtranonceAllocator(
             local_prefix_bytes=b"\xFF",
             total_extranonce_len=32,
             max_channels=256,
+            random_len=0,
+            seed=os.urandom(16),
         )
 
         extended_channel = Sv2ExtendedChannelServer(
@@ -57,6 +62,7 @@ def test_share_accounting():
             share_batch_size=2,
             expected_share_per_minute=1.0,
             pool_tag_string="test",
+            max_past_jobs=None,
         )
 
         standard_channel = Sv2StandardChannelServer(
@@ -68,6 +74,7 @@ def test_share_accounting():
             share_batch_size=3,
             expected_share_per_minute=1.0,
             pool_tag_string="test",
+            max_past_jobs=None,
         )
 
         _assert_initial_accounting(extended_channel.get_share_accounting(), 2)

@@ -1,20 +1,19 @@
 use crate::channels::server::jobs::error::Sv2StandardJobError;
+use crate::channels::server::jobs::Sv2JobOrigin;
 use crate::channels::txout::TxOutput;
-use crate::messages::{
-    inner_to_sv2_message, mining::NewMiningJob, template_distribution::NewTemplate, Sv2Message,
-};
-use parsers_sv2::{AnyMessage, Mining, TemplateDistribution};
+use crate::messages::{inner_to_sv2_message, mining::NewMiningJob, Sv2Message};
+use parsers_sv2::{AnyMessageOwned as AnyMessage, MiningOwned as Mining};
 use std::sync::Mutex;
 
 use channels_sv2::server::jobs::standard::StandardJob;
 
 #[derive(uniffi::Object)]
 pub struct Sv2StandardJob {
-    pub inner: Mutex<StandardJob<'static>>,
+    pub inner: Mutex<StandardJob>,
 }
 
 impl Sv2StandardJob {
-    pub fn from_inner(inner: StandardJob<'static>) -> Self {
+    pub fn from_inner(inner: StandardJob) -> Self {
         Self {
             inner: Mutex::new(inner),
         }
@@ -31,6 +30,8 @@ impl Sv2StandardJob {
         Ok(inner.get_job_id())
     }
 
+    /// The message that announces the job. The coinbase of the job has a witness only when the
+    /// job's coinbase outputs hold a witness commitment.
     pub fn get_job_message(&self) -> Result<NewMiningJob, Sv2StandardJobError> {
         let inner = self
             .inner
@@ -48,20 +49,13 @@ impl Sv2StandardJob {
         Ok(job_message)
     }
 
-    pub fn get_template(&self) -> Result<NewTemplate, Sv2StandardJobError> {
+    pub fn get_job_origin(&self) -> Result<Sv2JobOrigin, Sv2StandardJobError> {
         let inner = self
             .inner
             .lock()
             .map_err(|_| Sv2StandardJobError::LockError)?;
-        let template = inner.get_template();
-        let template = inner_to_sv2_message(&AnyMessage::TemplateDistribution(
-            TemplateDistribution::NewTemplate(template.clone()),
-        ));
-        let template = match template {
-            Sv2Message::NewTemplate { message: template } => template,
-            _ => return Err(Sv2StandardJobError::MessageIsNotNewTemplate),
-        };
-        Ok(template)
+        Sv2JobOrigin::from_inner(inner.get_origin())
+            .ok_or(Sv2StandardJobError::MessageIsNotNewTemplate)
     }
 
     pub fn get_extranonce_prefix(&self) -> Result<Vec<u8>, Sv2StandardJobError> {
@@ -69,7 +63,7 @@ impl Sv2StandardJob {
             .inner
             .lock()
             .map_err(|_| Sv2StandardJobError::LockError)?;
-        Ok(inner.get_extranonce_prefix().clone())
+        Ok(inner.get_extranonce_prefix().to_vec())
     }
 
     pub fn get_coinbase_outputs(&self) -> Result<Vec<TxOutput>, Sv2StandardJobError> {

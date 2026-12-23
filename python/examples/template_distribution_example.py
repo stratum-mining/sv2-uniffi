@@ -432,7 +432,7 @@ def listen_for_messages(client_socket: socket.socket, initiator: Sv2CodecState, 
                             prev_hash_data = decoded_message.message
                             print(f"  - Template ID: {prev_hash_data.template_id}")
                             print(f"  - PrevHash: {prev_hash_data.prev_hash[::-1].hex()}")
-                            print(f"  - Header timestamp: {prev_hash_data.header_timestamp}")
+                            print(f"  - Header timestamp: {prev_hash_data.ntime_start}")
                         
                         else:
                             print(f"📨 Other message type: {type(decoded_message).__name__}")

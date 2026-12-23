@@ -18,13 +18,23 @@ def test_error_handling():
             Sv2CodecState.new_initiator(invalid_key)
             print("✗ Error handling test failed - should have thrown exception")
             return False
-        except Sv2CodecError:
+        except Sv2CodecError.BadKey:
             # Expected error
+            pass
+        try:
+            Sv2CodecState.new_responder_with_authority(b"bad_private", 86400)
+            raise Exception("a short authority private key was accepted")
+        except Sv2CodecError.BadKey:
+            pass
+        try:
+            Sv2CodecState.new_responder_with_authority(b"\x07" * 32, 86400).step_1(b"\x00\x01\x02")
+            raise Exception("a short first handshake message was accepted")
+        except Sv2CodecError.BadInitiatorFrame:
             pass
         
         # Note: Random 32-byte keys may or may not fail depending on the cryptographic implementation
         # so we don't test that case to avoid flaky tests
-        
+
         print("✓ Error handling test passed")
         return True
     except Exception as e:

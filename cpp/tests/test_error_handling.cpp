@@ -25,27 +25,6 @@ int main() {
             "Sv2CodecState::new_initiator accepted an invalid authority key length"
         );
 
-        bool invalid_responder_public_key_failed = false;
-
-        try {
-            const std::vector<uint8_t> invalid_public_key = {
-                'b', 'a', 'd', '_', 'p', 'u', 'b', 'l', 'i', 'c',
-            };
-
-            (void)sv2::Sv2CodecState::new_responder(
-                invalid_public_key,
-                authority_private_key(),
-                86400
-            );
-        } catch (const sv2::Sv2CodecError &) {
-            invalid_responder_public_key_failed = true;
-        }
-
-        require(
-            invalid_responder_public_key_failed,
-            "Sv2CodecState::new_responder accepted an invalid authority public key length"
-        );
-
         bool invalid_responder_private_key_failed = false;
 
         try {
@@ -53,31 +32,29 @@ int main() {
                 'b', 'a', 'd', '_', 'p', 'r', 'i', 'v', 'a', 't', 'e',
             };
 
-            (void)sv2::Sv2CodecState::new_responder(
-                authority_public_key(),
+            (void)sv2::Sv2CodecState::new_responder_with_authority(
                 invalid_private_key,
                 86400
             );
-        } catch (const sv2::Sv2CodecError &) {
+        } catch (const sv2::sv2_codec_error::BadKey &) {
             invalid_responder_private_key_failed = true;
         }
 
         require(
             invalid_responder_private_key_failed,
-            "Sv2CodecState::new_responder accepted an invalid authority private key length"
+            "Sv2CodecState::new_responder_with_authority accepted an invalid authority private key length"
         );
 
         bool invalid_handshake_frame_failed = false;
 
         try {
-            auto responder = sv2::Sv2CodecState::new_responder(
-                authority_public_key(),
+            auto responder = sv2::Sv2CodecState::new_responder_with_authority(
                 authority_private_key(),
                 86400
             );
 
             responder->step_1(std::vector<uint8_t>{0x00, 0x01, 0x02});
-        } catch (const sv2::Sv2CodecError &) {
+        } catch (const sv2::sv2_codec_error::BadInitiatorFrame &) {
             invalid_handshake_frame_failed = true;
         }
 
@@ -92,7 +69,9 @@ int main() {
             auto allocator = sv2::Sv2ExtranonceAllocator::init(
                 std::vector<uint8_t>{0xff},
                 10,
-                256
+                256,
+                0,
+                sv2cpp::test::random_seed()
             );
 
             (void)allocator->allocate_extended(10);
