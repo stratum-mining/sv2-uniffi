@@ -217,7 +217,7 @@ int main() {
             "target was not updated after hashrate change"
         );
 
-        extended_channel->on_set_custom_mining_job(
+        const auto custom_job_id = extended_channel->on_set_custom_mining_job(
             make_set_custom_mining_job(ntime)
         );
 
@@ -226,6 +226,11 @@ int main() {
         require(
             active_job->get_job_id() != cached_job_id,
             "active job was not updated by custom mining job"
+        );
+        require_eq(
+            active_job->get_job_id(),
+            custom_job_id,
+            "on_set_custom_mining_job did not return the id of the job it installed"
         );
     });
 }

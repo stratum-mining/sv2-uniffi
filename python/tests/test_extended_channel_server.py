@@ -173,11 +173,13 @@ def test_extended_channel_server():
         )
 
         # set the custom mining job on the channel
-        extended_channel.on_set_custom_mining_job(set_custom_mining_job)
+        custom_job_id = extended_channel.on_set_custom_mining_job(set_custom_mining_job)
 
         active_job = extended_channel.get_active_job()
         if active_job.get_job_id() == cached_job_id:
             raise Exception("active job is not updated with custom mining job")
+        if active_job.get_job_id() != custom_job_id:
+            raise Exception("on_set_custom_mining_job did not return the id of the job it installed")
 
         print("✓ Extended channel server test passed")
         return True

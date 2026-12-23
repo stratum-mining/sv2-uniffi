@@ -133,7 +133,8 @@ func TestExtendedChannelServerLifecycle(t *testing.T) {
 		t.Fatal("target was not updated after hashrate change")
 	}
 
-	if err := channel.OnSetCustomMiningJob(makeSetCustomMiningJob(ntime)); err != nil {
+	returnedJobID, err := channel.OnSetCustomMiningJob(makeSetCustomMiningJob(ntime))
+	if err != nil {
 		t.Fatalf("OnSetCustomMiningJob failed: %v", err)
 	}
 
@@ -149,5 +150,8 @@ func TestExtendedChannelServerLifecycle(t *testing.T) {
 	}
 	if customJobID == cachedJobID {
 		t.Fatalf("active job id was not updated by custom mining job (still %d)", customJobID)
+	}
+	if customJobID != returnedJobID {
+		t.Fatalf("OnSetCustomMiningJob returned job id %d, the active job is %d", returnedJobID, customJobID)
 	}
 }

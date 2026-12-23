@@ -57,6 +57,84 @@ impl Sv2ExtendedJob {
             .ok_or(Sv2ExtendedJobError::MessageIsNotNewTemplate)
     }
 
+    /// The `ntime_start` of the job, unset while it is a future job.
+    pub fn get_ntime_start(&self) -> Result<Option<u32>, Sv2ExtendedJobError> {
+        let inner = self
+            .inner
+            .lock()
+            .map_err(|_| Sv2ExtendedJobError::LockError)?;
+        Ok(inner.get_ntime_start())
+    }
+
+    /// The block version of the job.
+    pub fn get_version(&self) -> Result<u32, Sv2ExtendedJobError> {
+        let inner = self
+            .inner
+            .lock()
+            .map_err(|_| Sv2ExtendedJobError::LockError)?;
+        Ok(inner.get_version())
+    }
+
+    /// Whether the job allows version rolling.
+    pub fn version_rolling_allowed(&self) -> Result<bool, Sv2ExtendedJobError> {
+        let inner = self
+            .inner
+            .lock()
+            .map_err(|_| Sv2ExtendedJobError::LockError)?;
+        Ok(inner.version_rolling_allowed())
+    }
+
+    /// The merkle path of the job.
+    pub fn get_merkle_path(&self) -> Result<Vec<Vec<u8>>, Sv2ExtendedJobError> {
+        let inner = self
+            .inner
+            .lock()
+            .map_err(|_| Sv2ExtendedJobError::LockError)?;
+        Ok(inner
+            .get_merkle_path()
+            .iter()
+            .map(|hash| hash.as_bytes().to_vec())
+            .collect())
+    }
+
+    /// The coinbase bytes before the extranonce, without BIP141 data.
+    pub fn get_coinbase_tx_prefix_without_bip141(&self) -> Result<Vec<u8>, Sv2ExtendedJobError> {
+        let inner = self
+            .inner
+            .lock()
+            .map_err(|_| Sv2ExtendedJobError::LockError)?;
+        Ok(inner.get_coinbase_tx_prefix_without_bip141())
+    }
+
+    /// The coinbase bytes after the extranonce, without BIP141 data.
+    pub fn get_coinbase_tx_suffix_without_bip141(&self) -> Result<Vec<u8>, Sv2ExtendedJobError> {
+        let inner = self
+            .inner
+            .lock()
+            .map_err(|_| Sv2ExtendedJobError::LockError)?;
+        Ok(inner.get_coinbase_tx_suffix_without_bip141())
+    }
+
+    /// The coinbase bytes before the extranonce from which the coinbase of a found block is
+    /// assembled: with BIP141 data for a job the crate built, the prebuilt bytes as given
+    /// otherwise.
+    pub fn get_coinbase_tx_prefix_with_bip141(&self) -> Result<Vec<u8>, Sv2ExtendedJobError> {
+        let inner = self
+            .inner
+            .lock()
+            .map_err(|_| Sv2ExtendedJobError::LockError)?;
+        Ok(inner.get_coinbase_tx_prefix_with_bip141())
+    }
+
+    /// The coinbase bytes after the extranonce, see `get_coinbase_tx_prefix_with_bip141`.
+    pub fn get_coinbase_tx_suffix_with_bip141(&self) -> Result<Vec<u8>, Sv2ExtendedJobError> {
+        let inner = self
+            .inner
+            .lock()
+            .map_err(|_| Sv2ExtendedJobError::LockError)?;
+        Ok(inner.get_coinbase_tx_suffix_with_bip141())
+    }
+
     pub fn get_extranonce_prefix(&self) -> Result<Vec<u8>, Sv2ExtendedJobError> {
         let inner = self
             .inner
