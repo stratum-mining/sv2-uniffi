@@ -7,6 +7,7 @@ Tests that verify extended channel server functionality.
 SATS_AVAILABLE_IN_TEMPLATE = 5_000_000_000
 CLIENT_SEARCH_SPACE_BYTES = 20
 
+import os
 import traceback
 
 def test_extended_channel_server():
@@ -18,6 +19,8 @@ def test_extended_channel_server():
             local_prefix_bytes=b"\xFF",
             total_extranonce_len=22,
             max_channels=256,
+            random_len=0,
+            seed=os.urandom(16),
         )
         extranonce_prefix = extranonce_allocator.allocate_extended(
             min_rollable_size=CLIENT_SEARCH_SPACE_BYTES
@@ -35,6 +38,7 @@ def test_extended_channel_server():
             share_batch_size=1,
             expected_share_per_minute=1.0,
             pool_tag_string="test",
+            max_past_jobs=None,
         )
 
         # a future template to generate a future job on the channel
@@ -86,7 +90,7 @@ def test_extended_channel_server():
                 200, 53, 253, 129, 214, 31, 43, 84, 179, 58, 58, 76, 128, 213, 24, 53, 38, 144,
                 205, 88, 172, 20, 251, 22, 217, 141, 21, 221, 21, 0, 0, 0,
             ]),
-            header_timestamp=ntime,
+            ntime_start=ntime,
             nbits=503543726,
             target=bytes([
                 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -156,7 +160,7 @@ def test_extended_channel_server():
                 200, 53, 253, 129, 214, 31, 43, 84, 179, 58, 58, 76, 128, 213, 24, 53, 38, 144,
                 205, 88, 172, 20, 251, 22, 217, 141, 21, 221, 21, 0, 0, 0,
             ]),
-            min_ntime=ntime,
+            ntime_start=ntime,
             nbits=503543726,
             coinbase_tx_version=2,
             coinbase_prefix=b"\x00" * 32,

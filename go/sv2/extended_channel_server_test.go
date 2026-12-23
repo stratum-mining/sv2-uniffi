@@ -8,7 +8,7 @@ import (
 )
 
 func TestExtendedChannelServerLifecycle(t *testing.T) {
-	allocator, err := sv2.NewSv2ExtranonceAllocator([]byte{0xff}, 22, 256)
+	allocator, err := sv2.NewSv2ExtranonceAllocator([]byte{0xff}, 22, 256, 0, testSeed(t))
 	if err != nil {
 		t.Fatalf("NewSv2ExtranonceAllocator failed: %v", err)
 	}
@@ -31,6 +31,7 @@ func TestExtendedChannelServerLifecycle(t *testing.T) {
 		1,
 		1.0,
 		"test",
+		nil,
 	)
 	if err != nil {
 		t.Fatalf("NewSv2ExtendedChannelServer failed: %v", err)

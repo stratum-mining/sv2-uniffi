@@ -304,16 +304,15 @@ void handle_client(TcpSocket client_socket, sockaddr_in client_address) {
             << sv2cpp::example::shortened_hex(authority_priv_key, 8)
             << std::endl;
 
-        constexpr std::uint64_t cert_validity_secs = 86400;
+        constexpr std::uint32_t cert_validity_secs = 86400;
 
-        auto responder = sv2::Sv2CodecState::new_responder(
-            authority_pub_key,
+        auto responder = sv2::Sv2CodecState::new_responder_with_authority(
             authority_priv_key,
             cert_validity_secs
         );
 
         if (responder == nullptr) {
-            throw std::runtime_error("Sv2CodecState::new_responder returned null");
+            throw std::runtime_error("Sv2CodecState::new_responder_with_authority returned null");
         }
 
         std::cout << "✓ Responder created successfully" << std::endl;

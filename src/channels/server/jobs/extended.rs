@@ -1,22 +1,18 @@
 use crate::channels::server::jobs::error::Sv2ExtendedJobError;
+use crate::channels::server::jobs::Sv2JobOrigin;
 use crate::channels::txout::TxOutput;
-use crate::messages::{
-    inner_to_sv2_message,
-    mining::{NewExtendedMiningJob, SetCustomMiningJob},
-    template_distribution::NewTemplate,
-    Sv2Message,
-};
-use channels_sv2::server::jobs::{extended::ExtendedJob, JobOrigin};
-use parsers_sv2::{AnyMessage, Mining, TemplateDistribution};
+use crate::messages::{inner_to_sv2_message, mining::NewExtendedMiningJob, Sv2Message};
+use channels_sv2::server::jobs::extended::ExtendedJob;
+use parsers_sv2::{AnyMessageOwned as AnyMessage, MiningOwned as Mining};
 use std::sync::Mutex;
 
 #[derive(uniffi::Object)]
 pub struct Sv2ExtendedJob {
-    pub inner: Mutex<ExtendedJob<'static>>,
+    pub inner: Mutex<ExtendedJob>,
 }
 
 impl Sv2ExtendedJob {
-    pub fn from_inner(inner: ExtendedJob<'static>) -> Self {
+    pub fn from_inner(inner: ExtendedJob) -> Self {
         Self {
             inner: Mutex::new(inner),
         }
@@ -33,6 +29,8 @@ impl Sv2ExtendedJob {
         Ok(inner.get_job_id())
     }
 
+    /// The message that announces the job. The coinbase of the job has a witness only when the
+    /// job's coinbase outputs hold a witness commitment.
     pub fn get_job_message(&self) -> Result<NewExtendedMiningJob, Sv2ExtendedJobError> {
         let inner = self
             .inner
@@ -50,39 +48,13 @@ impl Sv2ExtendedJob {
         Ok(job_message)
     }
 
-    pub fn get_job_origin(&self) -> Result<Sv2ExtendedJobOrigin, Sv2ExtendedJobError> {
+    pub fn get_job_origin(&self) -> Result<Sv2JobOrigin, Sv2ExtendedJobError> {
         let inner = self
             .inner
             .lock()
             .map_err(|_| Sv2ExtendedJobError::LockError)?;
-        let job_origin = inner.get_origin();
-        let job_origin = match job_origin {
-            JobOrigin::NewTemplate(template) => {
-                let new_template_message = inner_to_sv2_message(&AnyMessage::TemplateDistribution(
-                    TemplateDistribution::NewTemplate(template.clone()),
-                ));
-                let new_template_message = match new_template_message {
-                    Sv2Message::NewTemplate { message: template } => template,
-                    _ => return Err(Sv2ExtendedJobError::MessageIsNotNewTemplate),
-                };
-                Sv2ExtendedJobOrigin::NewTemplate {
-                    new_template: new_template_message,
-                }
-            }
-            JobOrigin::SetCustomMiningJob(job) => {
-                let set_custom_mining_job_message = inner_to_sv2_message(&AnyMessage::Mining(
-                    Mining::SetCustomMiningJob(job.clone()),
-                ));
-                let set_custom_mining_job_message = match set_custom_mining_job_message {
-                    Sv2Message::SetCustomMiningJob { message: job } => job,
-                    _ => return Err(Sv2ExtendedJobError::MessageIsNotSetCustomMiningJob),
-                };
-                Sv2ExtendedJobOrigin::SetCustomMiningJob {
-                    set_custom_mining_job: set_custom_mining_job_message,
-                }
-            }
-        };
-        Ok(job_origin)
+        Sv2JobOrigin::from_inner(inner.get_origin())
+            .ok_or(Sv2ExtendedJobError::MessageIsNotNewTemplate)
     }
 
     pub fn get_extranonce_prefix(&self) -> Result<Vec<u8>, Sv2ExtendedJobError> {
@@ -90,7 +62,7 @@ impl Sv2ExtendedJob {
             .inner
             .lock()
             .map_err(|_| Sv2ExtendedJobError::LockError)?;
-        Ok(inner.get_extranonce_prefix().clone())
+        Ok(inner.get_extranonce_prefix().to_vec())
     }
 
     pub fn get_coinbase_outputs(&self) -> Result<Vec<TxOutput>, Sv2ExtendedJobError> {
@@ -111,16 +83,6 @@ impl Sv2ExtendedJob {
             .inner
             .lock()
             .map_err(|_| Sv2ExtendedJobError::LockError)?;
-        Ok(inner.get_min_ntime().into_inner().is_none())
+        Ok(inner.is_future())
     }
-}
-
-#[derive(uniffi::Enum)]
-pub enum Sv2ExtendedJobOrigin {
-    NewTemplate {
-        new_template: NewTemplate,
-    },
-    SetCustomMiningJob {
-        set_custom_mining_job: SetCustomMiningJob,
-    },
 }

@@ -1,10 +1,8 @@
 use crate::channels::server::chain_tip::Sv2ChainTip;
 use bitcoin::transaction::TxOut;
-use channels_sv2::server::{
-    group::GroupChannel,
-    jobs::{extended::ExtendedJob, job_store::DefaultJobStore},
-};
-use parsers_sv2::{AnyMessage, Mining};
+use channels_sv2::server::group::GroupChannel;
+use parsers_sv2::{AnyMessageOwned as AnyMessage, MiningOwned as Mining};
+use std::convert::TryFrom;
 use std::sync::Mutex;
 
 use crate::channels::server::error::Sv2ServerGroupChannelError;
@@ -19,30 +17,56 @@ use crate::messages::{
 
 #[derive(uniffi::Object)]
 pub struct Sv2GroupChannelServer {
-    pub inner: Mutex<GroupChannel<'static, DefaultJobStore<ExtendedJob<'static>>>>,
+    pub inner: Mutex<GroupChannel>,
 }
 
 #[uniffi::export]
 impl Sv2GroupChannelServer {
+    /// `version_rolling_allowed` is the version-rolling policy the group's jobs advertise. It
+    /// must be the policy of the extended channels of the group, which refuse a job with a
+    /// looser one. Standard channels in the group always allow rolling within the
+    /// general-purpose version mask.
+    ///
+    /// `pool_tag_string` is added to the coinbase scriptSig as `Sv2/pool_tag_string//`.
+    /// `ScriptSigSizeTooLarge` if the tag, the extranonce and a worst-case coinbase prefix do not
+    /// fit the coinbase `scriptSig` budget.
+    ///
+    /// The crate's check does not hold for a size within a few tens of the largest `u64`: on a
+    /// 64-bit target built without overflow checks it is accepted, and a template the group
+    /// channel is then given is refused or panics, depending on the length of its
+    /// `coinbase_prefix`; with overflow checks the check itself panics
+    /// (stratum-mining/stratum#2578).
+    ///
+    /// The tag pushed, `Sv2/<pool tag>/<miner tag>/`, is at most 75 bytes: a longer one passes
+    /// here when the budget allows it, and every job the channel then builds from a template
+    /// is refused.
     #[uniffi::constructor]
     pub fn new(
         group_channel_id: u32,
         full_extranonce_size: u64,
+        version_rolling_allowed: bool,
         pool_tag_string: String,
     ) -> Result<Self, Sv2ServerGroupChannelError> {
-        let job_store = DefaultJobStore::new();
         let inner = GroupChannel::new_for_pool(
             group_channel_id,
-            job_store,
-            full_extranonce_size as usize,
+            usize::try_from(full_extranonce_size)
+                .map_err(|_| Sv2ServerGroupChannelError::ScriptSigSizeTooLarge)?,
+            version_rolling_allowed,
             pool_tag_string,
         )
-        .map_err(|_| Sv2ServerGroupChannelError::FailedToCreateGroupChannel)?;
+        .map_err(|e| {
+            Sv2ServerGroupChannelError::from_inner(
+                e,
+                Sv2ServerGroupChannelError::FailedToCreateGroupChannel,
+            )
+        })?;
         Ok(Self {
             inner: Mutex::new(inner),
         })
     }
 
+    /// Adds a channel to the group. Fails if `full_extranonce_size` is not the group's, and the
+    /// channel is then not in the group.
     pub fn add_channel_id(
         &self,
         channel_id: u32,
@@ -53,7 +77,11 @@ impl Sv2GroupChannelServer {
             .lock()
             .map_err(|_| Sv2ServerGroupChannelError::LockError)?;
         channel
-            .add_channel_id(channel_id, full_extranonce_size as usize)
+            .add_channel_id(
+                channel_id,
+                usize::try_from(full_extranonce_size)
+                    .map_err(|_| Sv2ServerGroupChannelError::FailedToCreateGroupChannel)?,
+            )
             .map_err(|_| Sv2ServerGroupChannelError::FailedToCreateGroupChannel)?;
         Ok(())
     }
@@ -67,6 +95,13 @@ impl Sv2GroupChannelServer {
         Ok(())
     }
 
+    /// Updates the group channel with a new template.
+    ///
+    /// At most 16 future jobs are kept: storing one more evicts the oldest, and a future
+    /// template with the `template_id` of a kept future job replaces that job. A template that is not
+    /// a future one requires the chain tip and replaces the active job; without a chain tip it is
+    /// `ChainTipNotSet`. `ScriptSigSizeTooLarge` if the template's `coinbase_prefix` pushes the
+    /// coinbase `scriptSig` past its budget of 100 bytes.
     pub fn on_new_template(
         &self,
         new_template: NewTemplate,
@@ -87,18 +122,28 @@ impl Sv2GroupChannelServer {
         .map_err(|error| Sv2ServerGroupChannelError::FailedToConvertMessage { error })?;
 
         let inner_template = match any_message {
-            parsers_sv2::AnyMessage::TemplateDistribution(
-                parsers_sv2::TemplateDistribution::NewTemplate(template),
+            parsers_sv2::AnyMessageOwned::TemplateDistribution(
+                parsers_sv2::TemplateDistributionOwned::NewTemplate(template),
             ) => template,
             _ => return Err(Sv2ServerGroupChannelError::MessageIsNotNewTemplate),
         };
 
         channel
             .on_new_template(inner_template, coinbase_reward_outputs)
-            .map_err(|_| Sv2ServerGroupChannelError::FailedToProcessNewTemplate)?;
+            .map_err(|e| {
+                Sv2ServerGroupChannelError::from_inner(
+                    e,
+                    Sv2ServerGroupChannelError::FailedToProcessNewTemplate,
+                )
+            })?;
         Ok(())
     }
 
+    /// Activates the future job of the template the message names and updates the chain tip.
+    ///
+    /// With no future job kept the message is still applied: the chain tip is updated and the active
+    /// job, which commits to the previous one, is dropped. Fails if future jobs are kept but none is
+    /// of that template, leaving the chain tip untouched.
     pub fn on_set_new_prev_hash(
         &self,
         set_new_prev_hash: SetNewPrevHashTemplateDistribution,
@@ -113,8 +158,8 @@ impl Sv2GroupChannelServer {
         .map_err(|error| Sv2ServerGroupChannelError::FailedToConvertMessage { error })?;
 
         let inner_set_new_prev_hash = match any_message {
-            parsers_sv2::AnyMessage::TemplateDistribution(
-                parsers_sv2::TemplateDistribution::SetNewPrevHash(set_new_prev_hash),
+            parsers_sv2::AnyMessageOwned::TemplateDistribution(
+                parsers_sv2::TemplateDistributionOwned::SetNewPrevHash(set_new_prev_hash),
             ) => set_new_prev_hash,
             _ => return Err(Sv2ServerGroupChannelError::MessageIsNotSetNewPrevHash),
         };
@@ -138,7 +183,7 @@ impl Sv2GroupChannelServer {
             .inner
             .lock()
             .map_err(|_| Sv2ServerGroupChannelError::LockError)?;
-        Ok(channel.get_channel_ids().iter().copied().collect())
+        Ok(channel.get_channel_ids().copied().collect())
     }
 
     pub fn get_active_job(&self) -> Result<NewExtendedMiningJob, Sv2ServerGroupChannelError> {
@@ -205,6 +250,15 @@ impl Sv2GroupChannelServer {
         Ok(channel.get_full_extranonce_size() as u64)
     }
 
+    /// Sets the full extranonce size of the group, and clears its channel ids if the size
+    /// changes. `ScriptSigSizeTooLarge` if the new size does not fit the coinbase `scriptSig`
+    /// budget, leaving the group channel unchanged.
+    ///
+    /// The crate's check does not hold for a size within a few tens of the largest `u64`: on a
+    /// 64-bit target built without overflow checks it is accepted, and a template the group
+    /// channel is then given is refused or panics, depending on the length of its
+    /// `coinbase_prefix`; with overflow checks the check itself panics
+    /// (stratum-mining/stratum#2578).
     pub fn set_full_extranonce_size(
         &self,
         full_extranonce_size: u64,
@@ -213,8 +267,12 @@ impl Sv2GroupChannelServer {
             .inner
             .lock()
             .map_err(|_| Sv2ServerGroupChannelError::LockError)?;
-        channel.set_full_extranonce_size(full_extranonce_size as usize);
-        Ok(())
+        channel
+            .set_full_extranonce_size(
+                usize::try_from(full_extranonce_size)
+                    .map_err(|_| Sv2ServerGroupChannelError::ScriptSigSizeTooLarge)?,
+            )
+            .map_err(|_| Sv2ServerGroupChannelError::ScriptSigSizeTooLarge)
     }
 
     pub fn get_chain_tip(&self) -> Result<Option<Sv2ChainTip>, Sv2ServerGroupChannelError> {

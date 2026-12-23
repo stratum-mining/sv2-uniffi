@@ -15,22 +15,45 @@ pub struct Sv2ExtranonceAllocator {
 
 #[uniffi::export]
 impl Sv2ExtranonceAllocator {
+    /// Creates an allocator whose prefixes start with `local_prefix_bytes` and have room for
+    /// `max_channels` channels: the open ones and the closed ones whose prefix is still
+    /// reserved (see `set_prev_hash`).
+    ///
+    /// Each prefix also carries `random_len` bytes (0 for none) that a client cannot predict,
+    /// and neither can it predict the index: both derive from `seed`. The crate has no entropy
+    /// source of its own: `seed` is 16 bytes from a cryptographically secure random number
+    /// generator, drawn anew for every allocator and never stored or reused, which is also what
+    /// keeps an allocator created after a restart from repeating the prefixes assigned before
+    /// it.
     #[uniffi::constructor]
     pub fn new(
         local_prefix_bytes: Vec<u8>,
         total_extranonce_len: u32,
         max_channels: u32,
+        random_len: u8,
+        seed: Vec<u8>,
     ) -> Result<Self, Sv2ExtranonceAllocatorError> {
+        let seed: [u8; 16] = seed
+            .try_into()
+            .map_err(|_| Sv2ExtranonceAllocatorError::InvalidSeed)?;
         let total_extranonce_len = total_extranonce_len
             .try_into()
             .map_err(|_| Sv2ExtranonceAllocatorError::ExceedsMaxLength)?;
-        let inner =
-            ExtranonceAllocator::new(local_prefix_bytes, total_extranonce_len, max_channels)?;
+        let inner = ExtranonceAllocator::new(
+            local_prefix_bytes,
+            total_extranonce_len,
+            max_channels,
+            random_len,
+            seed,
+        )?;
         Ok(Self {
             inner: Mutex::new(inner),
         })
     }
 
+    /// Allocates the prefix of a standard channel, which spans the whole extranonce. Fails with
+    /// `CapacityExhausted` when every index is held by an open channel or still reserved by a
+    /// closed one, see `set_prev_hash`.
     pub fn allocate_standard(
         &self,
     ) -> Result<Arc<Sv2ExtranoncePrefix>, Sv2ExtranonceAllocatorError> {
@@ -42,6 +65,9 @@ impl Sv2ExtranonceAllocator {
         Ok(Sv2ExtranoncePrefix::from_inner(prefix))
     }
 
+    /// Allocates the prefix of an extended channel, leaving at least `min_rollable_size` bytes to
+    /// the miner. Fails with `CapacityExhausted` when every index is held by an open channel or
+    /// still reserved by a closed one, see `set_prev_hash`.
     pub fn allocate_extended(
         &self,
         min_rollable_size: u32,
@@ -55,6 +81,32 @@ impl Sv2ExtranonceAllocator {
             .map_err(|_| Sv2ExtranonceAllocatorError::LockError)?
             .allocate_extended(min_rollable_size)?;
         Ok(Sv2ExtranoncePrefix::from_inner(prefix))
+    }
+
+    /// Tells the allocator the `prev_hash` (32 bytes as on the wire) its channels work on from
+    /// now on. Call it with every `prev_hash` the channels are put on, the first one included,
+    /// before any of them accepts a share on it; a repeated one changes nothing.
+    ///
+    /// The prefix of a closed channel is handed out again only once the allocator no longer
+    /// tracks any `prev_hash` it was tracking when the channel was closed, and it tracks the
+    /// current one and the 3 left before it. Until then the prefix counts against
+    /// `max_channels`: an allocator that is never told a new `prev_hash` runs out, and
+    /// allocating fails with `CapacityExhausted`.
+    ///
+    /// There is one window for all the channels of the allocator, whichever channel a
+    /// `prev_hash` is reported for. Once a `prev_hash` is no longer tracked, the application
+    /// must not let any channel accept a share on it, neither one that returns to it nor one
+    /// that is put on it for the first time: a prefix dropped under it may have been allocated
+    /// again.
+    pub fn set_prev_hash(&self, prev_hash: Vec<u8>) -> Result<(), Sv2ExtranonceAllocatorError> {
+        let prev_hash: [u8; 32] = prev_hash
+            .try_into()
+            .map_err(|_| Sv2ExtranonceAllocatorError::InvalidPrevHash)?;
+        self.inner
+            .lock()
+            .map_err(|_| Sv2ExtranonceAllocatorError::LockError)?
+            .set_prev_hash(prev_hash.into());
+        Ok(())
     }
 
     pub fn rollable_extranonce_size(&self) -> Result<u32, Sv2ExtranonceAllocatorError> {
@@ -128,6 +180,8 @@ pub enum Sv2ExtranonceAllocatorError {
     PrefixExceedsTotalLength,
     CapacityExhausted,
     InvalidRollableSize,
+    InvalidSeed,
+    InvalidPrevHash,
 }
 
 impl From<InnerExtranonceAllocatorError> for Sv2ExtranonceAllocatorError {

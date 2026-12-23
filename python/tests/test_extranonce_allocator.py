@@ -4,6 +4,7 @@ Extranonce allocator tests for sv2-uniffi.
 Tests that verify allocator-backed extranonce prefix functionality.
 """
 
+import os
 import traceback
 
 
@@ -25,6 +26,8 @@ def test_extranonce_allocator():
             local_prefix_bytes=local_prefix_bytes,
             total_extranonce_len=total_extranonce_len,
             max_channels=max_channels,
+            random_len=0,
+            seed=os.urandom(16),
         )
 
         extended_prefix_a = allocator.allocate_extended(min_rollable_size=4)

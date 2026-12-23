@@ -5,6 +5,7 @@
 #include <exception>
 #include <iomanip>
 #include <memory>
+#include <fstream>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -68,6 +69,17 @@ inline std::string shortened_hex(const std::vector<uint8_t> &bytes, std::size_t 
     return out;
 }
 
+// 16 bytes for an extranonce allocator, drawn anew for every allocator.
+inline std::vector<uint8_t> random_seed() {
+    // std::random_device may be a deterministic engine, the system's generator is not.
+    std::vector<uint8_t> seed(16);
+    std::ifstream urandom("/dev/urandom", std::ios::binary);
+    if (!urandom.read(reinterpret_cast<char *>(seed.data()), static_cast<std::streamsize>(seed.size()))) {
+        throw std::runtime_error("failed to read /dev/urandom");
+    }
+    return seed;
+}
+
 inline std::vector<uint8_t> repeated_byte(uint8_t value, std::size_t count) {
     return std::vector<uint8_t>(count, value);
 }
@@ -103,8 +115,7 @@ struct CompletedHandshake {
 
 inline CompletedHandshake complete_handshake() {
     auto initiator = sv2::Sv2CodecState::new_initiator(authority_public_key());
-    auto responder = sv2::Sv2CodecState::new_responder(
-        authority_public_key(),
+    auto responder = sv2::Sv2CodecState::new_responder_with_authority(
         authority_private_key(),
         86400
     );
