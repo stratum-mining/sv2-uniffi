@@ -1,52 +1,9 @@
+use crate::channels::bip141::Sv2StripBip141Error;
 use crate::channels::client::share_accounting::Sv2ClientShareValidationError;
 use crate::channels::client::ConvertError;
 use crate::messages::error::Sv2MessageError;
-use channels_sv2::{
-    bip141::StripBip141Error,
-    client::error::{ExtendedChannelError, GroupChannelError, StandardChannelError},
-};
+use channels_sv2::client::error::{ExtendedChannelError, GroupChannelError, StandardChannelError};
 use std::fmt::Display;
-
-/// Why the coinbase of a job could not be stripped of its BIP141 fields.
-#[derive(Debug, uniffi::Enum)]
-pub enum Sv2StripBip141Error {
-    FailedToDeserializeCoinbaseVersion,
-    FailedToDeserializeCoinbaseInputs,
-    FailedToDeserializeCoinbaseOutputs,
-    FailedToDeserializeCoinbaseLockTime,
-    FailedToDeserializeCoinbaseWitness,
-    /// The coinbase carries the BIP141 marker with a flag other than `0x01`.
-    UnsupportedBip141Flag,
-    /// The witness section does not frame exactly one item of 32 bytes.
-    UnexpectedWitnessFraming,
-    /// The coinbase does not declare exactly one input.
-    UnexpectedInputCount,
-}
-
-impl From<StripBip141Error> for Sv2StripBip141Error {
-    fn from(error: StripBip141Error) -> Self {
-        match error {
-            StripBip141Error::FailedToDeserializeCoinbaseVersion => {
-                Self::FailedToDeserializeCoinbaseVersion
-            }
-            StripBip141Error::FailedToDeserializeCoinbaseInputs => {
-                Self::FailedToDeserializeCoinbaseInputs
-            }
-            StripBip141Error::FailedToDeserializeCoinbaseOutputs => {
-                Self::FailedToDeserializeCoinbaseOutputs
-            }
-            StripBip141Error::FailedToDeserializeCoinbaseLockTime => {
-                Self::FailedToDeserializeCoinbaseLockTime
-            }
-            StripBip141Error::FailedToDeserializeCoinbaseWitness => {
-                Self::FailedToDeserializeCoinbaseWitness
-            }
-            StripBip141Error::UnsupportedBip141Flag(_) => Self::UnsupportedBip141Flag,
-            StripBip141Error::UnexpectedWitnessFraming => Self::UnexpectedWitnessFraming,
-            StripBip141Error::UnexpectedInputCount => Self::UnexpectedInputCount,
-        }
-    }
-}
 
 #[derive(Debug, uniffi::Error)]
 pub enum Sv2ClientExtendedChannelError {

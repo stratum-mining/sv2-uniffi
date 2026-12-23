@@ -602,21 +602,23 @@ def test_client_channels():
         broken = extended_client(prefix)
         broken.set_chain_tip(tip())
         for coinbase_tx_prefix, reason in [
-            (b"\x02\x00\x00", Sv2StripBip141Error.FAILED_TO_DESERIALIZE_COINBASE_INPUTS),
-            (b"\x02\x00\x00\x00\x00\x02\x01", Sv2StripBip141Error.UNSUPPORTED_BIP141_FLAG),
-            (b"\x02\x00\x00\x00\x00\x01\x02", Sv2StripBip141Error.UNEXPECTED_INPUT_COUNT),
+            (b"\x02\x00\x00", Sv2StripBip141Error.FailedToDeserializeCoinbaseInputs),
+            (b"\x02\x00\x00\x00\x00\x02\x01", Sv2StripBip141Error.UnsupportedBip141Flag),
+            (b"\x02\x00\x00\x00\x00\x01\x02", Sv2StripBip141Error.UnexpectedInputCount),
         ]:
             try:
                 broken.on_new_extended_mining_job(with_coinbase(coinbase_tx_prefix))
                 raise Exception("a coinbase that cannot be stripped was accepted")
             except Sv2ClientExtendedChannelError.FailedToTryToStripBip141 as e:
-                if e.error != reason:
+                if not isinstance(e.error, reason):
                     raise Exception(f"a coinbase that cannot be stripped was refused as {e.error}")
+                if isinstance(e.error, Sv2StripBip141Error.UnsupportedBip141Flag) and e.error.flag != 2:
+                    raise Exception("the refusal of a BIP141 flag does not carry the flag")
         try:
             broken.on_new_extended_mining_job(with_coinbase(b"\x02\x00\x00\x00\x00\x01\x01", b"\x00" * 3))
             raise Exception("a coinbase with a suffix of 3 bytes was accepted")
         except Sv2ClientExtendedChannelError.FailedToTryToStripBip141 as e:
-            if e.error != Sv2StripBip141Error.FAILED_TO_DESERIALIZE_COINBASE_LOCK_TIME:
+            if not isinstance(e.error, Sv2StripBip141Error.FailedToDeserializeCoinbaseLockTime):
                 raise Exception(f"a coinbase with a suffix of 3 bytes was refused as {e.error}")
         if broken.get_active_job() is not None:
             raise Exception("a refused job changed the channel")

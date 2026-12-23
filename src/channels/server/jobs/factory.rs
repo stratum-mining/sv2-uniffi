@@ -17,7 +17,7 @@ use std::convert::TryInto;
 use std::sync::Mutex;
 
 /// The coinbase bytes before and after the extranonce, as
-/// `Sv2JobFactory::new_coinbase_tx_prefix_and_suffix` returns them.
+/// `Sv2JobFactory::new_coinbase_tx_prefix_and_suffix` and `sv2_try_strip_bip141` return them.
 #[derive(uniffi::Record)]
 pub struct Sv2CoinbaseTxPrefixAndSuffix {
     pub coinbase_tx_prefix: Vec<u8>,
