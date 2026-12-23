@@ -97,6 +97,37 @@ void expect_error(Call call, const std::string &what) {
     throw std::runtime_error(what + ": expected error was not raised");
 }
 
+// `error_code` is the code the error must carry.
+template <typename Error, typename Call>
+void expect_error_code(const std::string &error_code, Call call, const std::string &what) {
+    try {
+        call();
+    } catch (const Error &e) {
+        sv2cpp::test::require(e.error_code == error_code, what + ": another error code");
+        return;
+    }
+    throw std::runtime_error(what + ": expected error was not raised");
+}
+
+// `Inner` is the error that `Error` must wrap.
+template <typename Error, typename Inner, typename Call>
+void expect_wrapped_error(Call call, const std::string &what) {
+    bool wrapped = false;
+    try {
+        call();
+    } catch (const Error &e) {
+        try {
+            e.error->throw_underlying();
+        } catch (const Inner &) {
+            wrapped = true;
+        } catch (...) {
+        }
+        sv2cpp::test::require(wrapped, what + ": another reason");
+        return;
+    }
+    throw std::runtime_error(what + ": expected error was not raised");
+}
+
 void expect_refused(
     sv2::ShareValidationError reason,
     const std::shared_ptr<sv2::Sv2ExtendedChannelServer> &channel,
@@ -120,6 +151,7 @@ int main() {
     return sv2cpp::test::run_test("Server channels test", [] {
         using namespace sv2cpp::test;
         namespace ext_err = sv2::sv2_server_extended_channel_error;
+        namespace factory_err = sv2::sv2_job_factory_error;
         namespace group_err = sv2::sv2_server_group_channel_error;
         namespace std_err = sv2::sv2_server_standard_channel_error;
 
@@ -137,7 +169,8 @@ int main() {
 
         // A zero max target is refused when the channel is opened, and the prefix it was
         // given stays reserved like the one of a closed channel.
-        expect_error<ext_err::BadMaxTarget>(
+        expect_error_code<ext_err::OpenChannelInvalidMaxTarget>(
+            "max-target-out-of-range",
             [&] { (void)extended(repeated_byte(0x00, 32), true); }, "zero max_target"
         );
         require_eq(extended_allocator->allocated_count(), 0U, "refused channel holds a prefix");
@@ -149,7 +182,8 @@ int main() {
             -1.0F,
         };
         for (const float hashrate : not_hashrates) {
-            expect_error<ext_err::InvalidNominalHashrate>(
+            expect_error_code<ext_err::OpenChannelInvalidNominalHashrate>(
+                "invalid-nominal-hashrate",
                 [&] { (void)extended(max_target(), true, hashrate); },
                 "extended channel with a nominal hashrate that is not a hashrate"
             );
@@ -159,13 +193,14 @@ int main() {
 
         // Targets.
         require(channel->get_hashrate_target() == channel->get_target(), "not at hashrate target");
-        expect_error<ext_err::BadMaxTarget>(
+        expect_error<ext_err::InvalidTarget>(
             [&] { channel->set_target(repeated_byte(0xff, 32)); }, "set_target above max_target"
         );
-        expect_error<ext_err::BadMaxTarget>(
+        expect_error<ext_err::InvalidTarget>(
             [&] { channel->set_target(repeated_byte(0x00, 32)); }, "zero set_target"
         );
-        expect_error<ext_err::BadMaxTarget>(
+        expect_error_code<ext_err::UpdateChannelInvalidMaxTarget>(
+            "max-target-out-of-range",
             [&] { channel->update_channel(10'000.0F, repeated_byte(0x00, 32)); },
             "update_channel with a zero max target"
         );
@@ -174,7 +209,8 @@ int main() {
                  std::numeric_limits<float>::infinity(),
                  -1.0F,
              }) {
-            expect_error<ext_err::InvalidNominalHashrate>(
+            expect_error_code<ext_err::UpdateChannelInvalidNominalHashrate>(
+                "invalid-nominal-hashrate",
                 [&] { channel->update_channel(hashrate, std::nullopt); },
                 "update_channel with a nominal hashrate that is not a hashrate"
             );
@@ -225,7 +261,7 @@ int main() {
             [&] { (void)channel->on_prebuilt_job(prebuilt(message, NTIME - 1)); },
             "prebuilt job below the chain tip"
         );
-        expect_error<ext_err::FailedToProcessPrebuiltJob>(
+        expect_wrapped_error<ext_err::JobFactoryError, factory_err::InvalidPrebuiltCoinbase>(
             [&] {
                 auto job = prebuilt(message, std::nullopt);
                 job.coinbase_tx_prefix = {0x01};
@@ -250,7 +286,7 @@ int main() {
                 "the coinbase prefix does not hold one null outpoint"
             );
             *outpoint = 0x01;
-            expect_error<ext_err::FailedToProcessPrebuiltJob>(
+            expect_wrapped_error<ext_err::JobFactoryError, factory_err::InvalidPrebuiltCoinbase>(
                 [&] { (void)channel->on_prebuilt_job(spending); },
                 "prebuilt job whose transaction spends an output"
             );
@@ -420,30 +456,34 @@ int main() {
                 "test", std::nullopt
             );
         };
-        expect_error<std_err::BadMaxTarget>(
+        expect_error_code<std_err::OpenChannelInvalidMaxTarget>(
+            "max-target-out-of-range",
             [&] { (void)standard_channel(repeated_byte(0x00, 32), 10'000.0F); },
             "standard channel with a zero max_target"
         );
         for (const float hashrate : not_hashrates) {
-            expect_error<std_err::InvalidNominalHashrate>(
+            expect_error_code<std_err::OpenChannelInvalidNominalHashrate>(
+                "invalid-nominal-hashrate",
                 [&] { (void)standard_channel(max_target(), hashrate); },
                 "standard channel with a nominal hashrate that is not a hashrate"
             );
         }
         auto standard = standard_channel(max_target(), 10'000.0F);
-        expect_error<std_err::BadMaxTarget>(
+        expect_error<std_err::InvalidTarget>(
             [&] { standard->set_target(repeated_byte(0xff, 32)); },
             "standard set_target above max_target"
         );
-        expect_error<std_err::BadMaxTarget>(
+        expect_error<std_err::InvalidTarget>(
             [&] { standard->set_target(repeated_byte(0x00, 32)); }, "standard set_target of zero"
         );
-        expect_error<std_err::BadMaxTarget>(
+        expect_error_code<std_err::UpdateChannelInvalidMaxTarget>(
+            "max-target-out-of-range",
             [&] { standard->update_channel(10'000.0F, repeated_byte(0x00, 32)); },
             "standard update_channel with a zero max target"
         );
         for (const float hashrate : not_hashrates) {
-            expect_error<std_err::InvalidNominalHashrate>(
+            expect_error_code<std_err::UpdateChannelInvalidNominalHashrate>(
+                "invalid-nominal-hashrate",
                 [&] { standard->update_channel(hashrate, std::nullopt); },
                 "standard update_channel with a nominal hashrate that is not a hashrate"
             );

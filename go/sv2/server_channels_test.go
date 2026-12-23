@@ -59,8 +59,8 @@ func TestServerChannels(t *testing.T) {
 
 	// A zero max target is refused when the channel is opened, and the prefix it was
 	// given stays reserved like the one of a closed channel.
-	if _, err := extended(repeatedByte(0x00, 32), true); !errors.Is(err, sv2.ErrSv2ServerExtendedChannelErrorBadMaxTarget) {
-		t.Fatalf("expected BadMaxTarget for a zero max_target, got %v", err)
+	if _, err := extended(repeatedByte(0x00, 32), true); !hasErrorCode[sv2.Sv2ServerExtendedChannelErrorOpenChannelInvalidMaxTarget](err, "max-target-out-of-range") {
+		t.Fatalf("expected OpenChannelInvalidMaxTarget for a zero max_target, got %v", err)
 	}
 	if got, err := extendedAllocator.ReservedCount(); err != nil || got != 1 {
 		t.Fatalf("ReservedCount() after a refused channel = (%d, %v), want (1, nil)", got, err)
@@ -69,8 +69,8 @@ func TestServerChannels(t *testing.T) {
 		t.Fatalf("AllocatedCount() after a refused channel = (%d, %v), want (0, nil)", got, err)
 	}
 	for _, hashrate := range notHashrates {
-		if _, err := extendedWithHashrate(channelsMaxTarget(), true, hashrate); !errors.Is(err, sv2.ErrSv2ServerExtendedChannelErrorInvalidNominalHashrate) {
-			t.Fatalf("expected InvalidNominalHashrate for an extended channel at %v, got %v", hashrate, err)
+		if _, err := extendedWithHashrate(channelsMaxTarget(), true, hashrate); !hasErrorCode[sv2.Sv2ServerExtendedChannelErrorOpenChannelInvalidNominalHashrate](err, "invalid-nominal-hashrate") {
+			t.Fatalf("expected OpenChannelInvalidNominalHashrate for an extended channel at %v, got %v", hashrate, err)
 		}
 	}
 
@@ -86,19 +86,19 @@ func TestServerChannels(t *testing.T) {
 	if err != nil || !bytes.Equal(hashrateTarget, target) {
 		t.Fatalf("GetHashrateTarget() = (%x, %v), want the channel target", hashrateTarget, err)
 	}
-	if err := channel.SetTarget(repeatedByte(0xff, 32)); !errors.Is(err, sv2.ErrSv2ServerExtendedChannelErrorBadMaxTarget) {
-		t.Fatalf("expected BadMaxTarget for a target above max_target, got %v", err)
+	if err := channel.SetTarget(repeatedByte(0xff, 32)); !errors.Is(err, sv2.ErrSv2ServerExtendedChannelErrorInvalidTarget) {
+		t.Fatalf("expected InvalidTarget for a target above max_target, got %v", err)
 	}
-	if err := channel.SetTarget(repeatedByte(0x00, 32)); !errors.Is(err, sv2.ErrSv2ServerExtendedChannelErrorBadMaxTarget) {
-		t.Fatalf("expected BadMaxTarget for a zero target, got %v", err)
+	if err := channel.SetTarget(repeatedByte(0x00, 32)); !errors.Is(err, sv2.ErrSv2ServerExtendedChannelErrorInvalidTarget) {
+		t.Fatalf("expected InvalidTarget for a zero target, got %v", err)
 	}
 	zeroTarget := repeatedByte(0x00, 32)
-	if err := channel.UpdateChannel(10_000.0, &zeroTarget); !errors.Is(err, sv2.ErrSv2ServerExtendedChannelErrorBadMaxTarget) {
-		t.Fatalf("expected BadMaxTarget for a zero max target, got %v", err)
+	if err := channel.UpdateChannel(10_000.0, &zeroTarget); !hasErrorCode[sv2.Sv2ServerExtendedChannelErrorUpdateChannelInvalidMaxTarget](err, "max-target-out-of-range") {
+		t.Fatalf("expected UpdateChannelInvalidMaxTarget for a zero max target, got %v", err)
 	}
 	for _, hashrate := range []float32{float32(math.NaN()), float32(math.Inf(1)), -1.0} {
-		if err := channel.UpdateChannel(hashrate, nil); !errors.Is(err, sv2.ErrSv2ServerExtendedChannelErrorInvalidNominalHashrate) {
-			t.Fatalf("expected InvalidNominalHashrate for a nominal hashrate of %v, got %v", hashrate, err)
+		if err := channel.UpdateChannel(hashrate, nil); !hasErrorCode[sv2.Sv2ServerExtendedChannelErrorUpdateChannelInvalidNominalHashrate](err, "invalid-nominal-hashrate") {
+			t.Fatalf("expected UpdateChannelInvalidNominalHashrate for a nominal hashrate of %v, got %v", hashrate, err)
 		}
 	}
 	upstreamTarget := channelsMaxTarget()
@@ -193,8 +193,8 @@ func TestServerChannels(t *testing.T) {
 	notACoinbase := prebuiltJob(message, nil)
 	notACoinbase.CoinbaseTxPrefix = []byte{0x01}
 	notACoinbase.CoinbaseTxSuffix = []byte{0x02}
-	if _, err := channel.OnPrebuiltJob(notACoinbase); !errors.Is(err, sv2.ErrSv2ServerExtendedChannelErrorFailedToProcessPrebuiltJob) {
-		t.Fatalf("expected FailedToProcessPrebuiltJob, got %v", err)
+	if _, err := channel.OnPrebuiltJob(notACoinbase); !wrapsError[sv2.Sv2ServerExtendedChannelErrorJobFactoryError](err, sv2.ErrSv2JobFactoryErrorInvalidPrebuiltCoinbase) {
+		t.Fatalf("expected JobFactoryError(InvalidPrebuiltCoinbase), got %v", err)
 	}
 	// A transaction that deserializes but spends an output is not a coinbase either.
 	nullOutpoint := append(repeatedByte(0x00, 32), repeatedByte(0xff, 4)...)
@@ -203,8 +203,8 @@ func TestServerChannels(t *testing.T) {
 	}
 	spending := prebuiltJob(message, nil)
 	spending.CoinbaseTxPrefix = bytes.Replace(message.CoinbaseTxPrefix, nullOutpoint, append([]byte{0x01}, nullOutpoint[1:]...), 1)
-	if _, err := channel.OnPrebuiltJob(spending); !errors.Is(err, sv2.ErrSv2ServerExtendedChannelErrorFailedToProcessPrebuiltJob) {
-		t.Fatalf("expected FailedToProcessPrebuiltJob for a transaction that spends an output, got %v", err)
+	if _, err := channel.OnPrebuiltJob(spending); !wrapsError[sv2.Sv2ServerExtendedChannelErrorJobFactoryError](err, sv2.ErrSv2JobFactoryErrorInvalidPrebuiltCoinbase) {
+		t.Fatalf("expected JobFactoryError(InvalidPrebuiltCoinbase) for a transaction that spends an output, got %v", err)
 	}
 	shortHash := prebuiltJob(message, nil)
 	shortHash.MerklePath = [][]byte{repeatedByte(0x00, 31)}
@@ -437,12 +437,12 @@ func TestServerChannels(t *testing.T) {
 		defer prefix.Destroy()
 		return sv2.NewSv2StandardChannelServer(2, "test", prefix, maxTarget, hashrate, 2, 1.0, "test", nil)
 	}
-	if _, err := standardChannel(repeatedByte(0x00, 32), 10_000.0); !errors.Is(err, sv2.ErrSv2ServerStandardChannelErrorBadMaxTarget) {
-		t.Fatalf("expected BadMaxTarget for a standard channel with a zero max_target, got %v", err)
+	if _, err := standardChannel(repeatedByte(0x00, 32), 10_000.0); !hasErrorCode[sv2.Sv2ServerStandardChannelErrorOpenChannelInvalidMaxTarget](err, "max-target-out-of-range") {
+		t.Fatalf("expected OpenChannelInvalidMaxTarget for a standard channel with a zero max_target, got %v", err)
 	}
 	for _, hashrate := range notHashrates {
-		if _, err := standardChannel(channelsMaxTarget(), hashrate); !errors.Is(err, sv2.ErrSv2ServerStandardChannelErrorInvalidNominalHashrate) {
-			t.Fatalf("expected InvalidNominalHashrate for a standard channel at %v, got %v", hashrate, err)
+		if _, err := standardChannel(channelsMaxTarget(), hashrate); !hasErrorCode[sv2.Sv2ServerStandardChannelErrorOpenChannelInvalidNominalHashrate](err, "invalid-nominal-hashrate") {
+			t.Fatalf("expected OpenChannelInvalidNominalHashrate for a standard channel at %v, got %v", hashrate, err)
 		}
 	}
 	standard, err := standardChannel(channelsMaxTarget(), 10_000.0)
@@ -450,18 +450,18 @@ func TestServerChannels(t *testing.T) {
 		t.Fatalf("NewSv2StandardChannelServer failed: %v", err)
 	}
 	defer standard.Destroy()
-	if err := standard.SetTarget(repeatedByte(0xff, 32)); !errors.Is(err, sv2.ErrSv2ServerStandardChannelErrorBadMaxTarget) {
-		t.Fatalf("expected BadMaxTarget for a standard target above max_target, got %v", err)
+	if err := standard.SetTarget(repeatedByte(0xff, 32)); !errors.Is(err, sv2.ErrSv2ServerStandardChannelErrorInvalidTarget) {
+		t.Fatalf("expected InvalidTarget for a standard target above max_target, got %v", err)
 	}
-	if err := standard.SetTarget(repeatedByte(0x00, 32)); !errors.Is(err, sv2.ErrSv2ServerStandardChannelErrorBadMaxTarget) {
-		t.Fatalf("expected BadMaxTarget for a standard target of zero, got %v", err)
+	if err := standard.SetTarget(repeatedByte(0x00, 32)); !errors.Is(err, sv2.ErrSv2ServerStandardChannelErrorInvalidTarget) {
+		t.Fatalf("expected InvalidTarget for a standard target of zero, got %v", err)
 	}
-	if err := standard.UpdateChannel(10_000.0, &zeroTarget); !errors.Is(err, sv2.ErrSv2ServerStandardChannelErrorBadMaxTarget) {
-		t.Fatalf("expected BadMaxTarget for a standard zero max target, got %v", err)
+	if err := standard.UpdateChannel(10_000.0, &zeroTarget); !hasErrorCode[sv2.Sv2ServerStandardChannelErrorUpdateChannelInvalidMaxTarget](err, "max-target-out-of-range") {
+		t.Fatalf("expected UpdateChannelInvalidMaxTarget for a standard zero max target, got %v", err)
 	}
 	for _, hashrate := range notHashrates {
-		if err := standard.UpdateChannel(hashrate, nil); !errors.Is(err, sv2.ErrSv2ServerStandardChannelErrorInvalidNominalHashrate) {
-			t.Fatalf("expected InvalidNominalHashrate for a standard UpdateChannel at %v, got %v", hashrate, err)
+		if err := standard.UpdateChannel(hashrate, nil); !hasErrorCode[sv2.Sv2ServerStandardChannelErrorUpdateChannelInvalidNominalHashrate](err, "invalid-nominal-hashrate") {
+			t.Fatalf("expected UpdateChannelInvalidNominalHashrate for a standard UpdateChannel at %v, got %v", hashrate, err)
 		}
 	}
 	// A standard channel's prefix is the whole extranonce, so it has no room for more.

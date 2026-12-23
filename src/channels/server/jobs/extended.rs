@@ -1,9 +1,8 @@
 use crate::channels::server::jobs::error::Sv2ExtendedJobError;
 use crate::channels::server::jobs::Sv2JobOrigin;
 use crate::channels::txout::TxOutput;
-use crate::messages::{inner_to_sv2_message, mining::NewExtendedMiningJob, Sv2Message};
+use crate::messages::{mining::NewExtendedMiningJob, new_extended_mining_job_from_inner};
 use channels_sv2::server::jobs::extended::ExtendedJob;
-use parsers_sv2::{AnyMessageOwned as AnyMessage, MiningOwned as Mining};
 use std::sync::Mutex;
 
 #[derive(uniffi::Object)]
@@ -36,16 +35,7 @@ impl Sv2ExtendedJob {
             .inner
             .lock()
             .map_err(|_| Sv2ExtendedJobError::LockError)?;
-
-        let job_message = inner.get_job_message();
-        let job_message = inner_to_sv2_message(&AnyMessage::Mining(Mining::NewExtendedMiningJob(
-            job_message.clone(),
-        )));
-        let job_message = match job_message {
-            Sv2Message::NewExtendedMiningJob { message: job } => job,
-            _ => return Err(Sv2ExtendedJobError::MessageIsNotNewExtendedMiningJob),
-        };
-        Ok(job_message)
+        Ok(new_extended_mining_job_from_inner(inner.get_job_message()))
     }
 
     pub fn get_job_origin(&self) -> Result<Sv2JobOrigin, Sv2ExtendedJobError> {
@@ -53,8 +43,7 @@ impl Sv2ExtendedJob {
             .inner
             .lock()
             .map_err(|_| Sv2ExtendedJobError::LockError)?;
-        Sv2JobOrigin::from_inner(inner.get_origin())
-            .ok_or(Sv2ExtendedJobError::MessageIsNotNewTemplate)
+        Ok(Sv2JobOrigin::from_inner(inner.get_origin()))
     }
 
     /// The `ntime_start` of the job, unset while it is a future job.

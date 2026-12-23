@@ -216,14 +216,8 @@ def bootstrap_extended_channel_server(
             max_past_jobs=None,
         )
     except Exception as e:
-        error_type = type(e).__name__
-
-        if "InvalidNominalHashrate" in error_type:
-            error_code = "invalid-nominal-hashrate"
-        if "RequestedMinExtranonceSizeTooLarge" in error_type:
-            error_code = "min-extranonce-size-too-large"
-        if "FailedToCreateExtendedChannel" in error_type:
-            error_code = "other-error"
+        # an error that answers the request carries the error code to send
+        error_code = getattr(e, "error_code", "other-error")
 
         return [
             OpenMiningChannelError(

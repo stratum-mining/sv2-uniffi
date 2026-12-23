@@ -1,8 +1,7 @@
 use crate::channels::server::jobs::error::Sv2StandardJobError;
 use crate::channels::server::jobs::Sv2JobOrigin;
 use crate::channels::txout::TxOutput;
-use crate::messages::{inner_to_sv2_message, mining::NewMiningJob, Sv2Message};
-use parsers_sv2::{AnyMessageOwned as AnyMessage, MiningOwned as Mining};
+use crate::messages::{mining::NewMiningJob, new_mining_job_from_inner};
 use std::sync::Mutex;
 
 use channels_sv2::server::jobs::standard::StandardJob;
@@ -37,16 +36,7 @@ impl Sv2StandardJob {
             .inner
             .lock()
             .map_err(|_| Sv2StandardJobError::LockError)?;
-
-        let job_message = inner.get_job_message();
-        let job_message = inner_to_sv2_message(&AnyMessage::Mining(Mining::NewMiningJob(
-            job_message.clone(),
-        )));
-        let job_message = match job_message {
-            Sv2Message::NewMiningJob { message: job } => job,
-            _ => return Err(Sv2StandardJobError::MessageIsNotNewMiningJob),
-        };
-        Ok(job_message)
+        Ok(new_mining_job_from_inner(inner.get_job_message()))
     }
 
     pub fn get_job_origin(&self) -> Result<Sv2JobOrigin, Sv2StandardJobError> {
@@ -54,8 +44,7 @@ impl Sv2StandardJob {
             .inner
             .lock()
             .map_err(|_| Sv2StandardJobError::LockError)?;
-        Sv2JobOrigin::from_inner(inner.get_origin())
-            .ok_or(Sv2StandardJobError::MessageIsNotNewTemplate)
+        Ok(Sv2JobOrigin::from_inner(inner.get_origin()))
     }
 
     /// The `ntime_start` of the job, unset while it is a future job.

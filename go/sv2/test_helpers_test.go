@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"reflect"
 	"testing"
 
 	"github.com/stratum-mining/sv2-uniffi/go/sv2"
@@ -327,4 +328,31 @@ func makeSetCustomMiningJob(ntime uint32) sv2.SetCustomMiningJob {
 		CoinbaseTxLocktime:       0,
 		MerklePath:               [][]byte{},
 	}
+}
+
+// variantOf returns the variant V of the error enum behind err, or nil.
+func variantOf[V any](err error) *V {
+	for ; err != nil; err = errors.Unwrap(err) {
+		if variant, ok := any(err).(*V); ok {
+			return variant
+		}
+	}
+	return nil
+}
+
+// hasErrorCode reports whether err is the variant V and carries errorCode in its ErrorCode
+// field.
+func hasErrorCode[V any](err error, errorCode string) bool {
+	variant := variantOf[V](err)
+	return variant != nil && reflect.ValueOf(*variant).FieldByName("ErrorCode").String() == errorCode
+}
+
+// wrapsError reports whether err is the variant V and the error in its Error_ field is inner.
+func wrapsError[V any](err error, inner error) bool {
+	variant := variantOf[V](err)
+	if variant == nil {
+		return false
+	}
+	wrapped, _ := reflect.ValueOf(*variant).FieldByName("Error_").Interface().(error)
+	return errors.Is(wrapped, inner)
 }

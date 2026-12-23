@@ -3,12 +3,11 @@ pub mod extended;
 pub mod standard;
 
 use crate::messages::{
-    inner_to_sv2_message, mining::SetCustomMiningJob, template_distribution::NewTemplate,
-    Sv2Message,
+    mining::SetCustomMiningJob, new_template_from_inner, set_custom_mining_job_from_inner,
+    template_distribution::NewTemplate,
 };
 use binary_sv2::U256Owned;
 use channels_sv2::server::jobs::{JobOrigin, PrebuiltJob};
-use parsers_sv2::{AnyMessageOwned, MiningOwned, TemplateDistributionOwned};
 use std::convert::TryInto;
 
 /// The message a server job was built from.
@@ -25,30 +24,15 @@ pub enum Sv2JobOrigin {
 }
 
 impl Sv2JobOrigin {
-    /// `None` if the message conversion does not give back the message it was given.
-    pub(crate) fn from_inner(origin: &JobOrigin) -> Option<Self> {
+    pub(crate) fn from_inner(origin: &JobOrigin) -> Self {
         match origin {
-            JobOrigin::NewTemplate(template) => {
-                match inner_to_sv2_message(&AnyMessageOwned::TemplateDistribution(
-                    TemplateDistributionOwned::NewTemplate(template.clone()),
-                )) {
-                    Sv2Message::NewTemplate { message } => Some(Self::NewTemplate {
-                        new_template: message,
-                    }),
-                    _ => None,
-                }
-            }
-            JobOrigin::SetCustomMiningJob(job) => {
-                match inner_to_sv2_message(&AnyMessageOwned::Mining(
-                    MiningOwned::SetCustomMiningJob(job.clone()),
-                )) {
-                    Sv2Message::SetCustomMiningJob { message } => Some(Self::SetCustomMiningJob {
-                        set_custom_mining_job: message,
-                    }),
-                    _ => None,
-                }
-            }
-            JobOrigin::Prebuilt => Some(Self::Prebuilt),
+            JobOrigin::NewTemplate(template) => Self::NewTemplate {
+                new_template: new_template_from_inner(template),
+            },
+            JobOrigin::SetCustomMiningJob(job) => Self::SetCustomMiningJob {
+                set_custom_mining_job: set_custom_mining_job_from_inner(job),
+            },
+            JobOrigin::Prebuilt => Self::Prebuilt,
         }
     }
 }
