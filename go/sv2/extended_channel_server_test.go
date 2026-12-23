@@ -84,7 +84,7 @@ func TestExtendedChannelServerLifecycle(t *testing.T) {
 		t.Fatalf("OnSetNewPrevHash failed: %v", err)
 	}
 
-	activeJob, err := channel.GetActiveJob()
+	activeJob, err := some(channel.GetActiveJob())
 	if err != nil {
 		t.Fatalf("GetActiveJob failed after OnSetNewPrevHash: %v", err)
 	}
@@ -102,7 +102,7 @@ func TestExtendedChannelServerLifecycle(t *testing.T) {
 		t.Fatalf("OnNewTemplate(future=false) failed: %v", err)
 	}
 
-	activeJob2, err := channel.GetActiveJob()
+	activeJob2, err := some(channel.GetActiveJob())
 	if err != nil {
 		t.Fatalf("GetActiveJob failed after non-future template: %v", err)
 	}
@@ -138,7 +138,7 @@ func TestExtendedChannelServerLifecycle(t *testing.T) {
 		t.Fatalf("OnSetCustomMiningJob failed: %v", err)
 	}
 
-	activeJob3, err := channel.GetActiveJob()
+	activeJob3, err := some(channel.GetActiveJob())
 	if err != nil {
 		t.Fatalf("GetActiveJob failed after custom mining job: %v", err)
 	}

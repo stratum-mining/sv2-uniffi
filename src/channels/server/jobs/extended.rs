@@ -1,7 +1,15 @@
 use crate::channels::server::jobs::error::Sv2ExtendedJobError;
-use crate::channels::server::jobs::Sv2JobOrigin;
+use crate::channels::server::jobs::{
+    new_extended_mining_job_to_inner, new_template_to_inner, set_custom_mining_job_to_inner,
+    Sv2JobOrigin,
+};
 use crate::channels::txout::TxOutput;
-use crate::messages::{inner_to_sv2_message, mining::NewExtendedMiningJob, Sv2Message};
+use crate::messages::{
+    inner_to_sv2_message,
+    mining::{NewExtendedMiningJob, SetCustomMiningJob},
+    template_distribution::NewTemplate,
+    Sv2Message,
+};
 use channels_sv2::server::jobs::extended::ExtendedJob;
 use parsers_sv2::{AnyMessageOwned as AnyMessage, MiningOwned as Mining};
 use std::sync::Mutex;
@@ -21,6 +29,118 @@ impl Sv2ExtendedJob {
 
 #[uniffi::export]
 impl Sv2ExtendedJob {
+    /// Creates a job from a template, out of parts the caller assembled: a `Sv2JobFactory`
+    /// builds the same job from the template alone, see `Sv2JobFactory::new_extended_job`.
+    ///
+    /// The job's coinbase outputs are `additional_coinbase_outputs` followed by the
+    /// template's. `coinbase_tx_prefix` and `coinbase_tx_suffix` are the coinbase bytes before
+    /// and after the extranonce from which the coinbase of a found block is assembled, with
+    /// BIP141 data if the coinbase has a witness; `job_message` carries them without. None of
+    /// the parts is checked against another.
+    ///
+    /// `FailedToDeserializeCoinbaseOutputs` if the template's `coinbase_tx_outputs` are not
+    /// `coinbase_tx_outputs_count` transaction outputs, and `FailedToConvertMessage` if a field
+    /// of `new_template` or `job_message` does not fit the protocol's field.
+    #[uniffi::constructor]
+    pub fn from_template(
+        new_template: NewTemplate,
+        extranonce_prefix: Vec<u8>,
+        additional_coinbase_outputs: Vec<TxOutput>,
+        coinbase_tx_prefix: Vec<u8>,
+        coinbase_tx_suffix: Vec<u8>,
+        job_message: NewExtendedMiningJob,
+    ) -> Result<Self, Sv2ExtendedJobError> {
+        let job = ExtendedJob::from_template(
+            new_template_to_inner(new_template)?,
+            extranonce_prefix,
+            additional_coinbase_outputs
+                .iter()
+                .map(TxOutput::to_txout)
+                .collect(),
+            coinbase_tx_prefix,
+            coinbase_tx_suffix,
+            new_extended_mining_job_to_inner(job_message)?,
+        )?;
+        Ok(Self::from_inner(job))
+    }
+
+    /// Creates a job from a `SetCustomMiningJob`, out of parts the caller assembled, see
+    /// `Sv2JobFactory::new_extended_job_from_custom_job`. `coinbase_outputs` are the job's
+    /// coinbase outputs as given, and the other parts are those of `from_template`. None of
+    /// the parts is checked against another.
+    ///
+    /// `FailedToConvertMessage` if a field of `custom_job` or `job_message` does not fit the
+    /// protocol's field.
+    #[uniffi::constructor]
+    pub fn from_custom_job(
+        custom_job: SetCustomMiningJob,
+        extranonce_prefix: Vec<u8>,
+        coinbase_outputs: Vec<TxOutput>,
+        coinbase_tx_prefix: Vec<u8>,
+        coinbase_tx_suffix: Vec<u8>,
+        job_message: NewExtendedMiningJob,
+    ) -> Result<Self, Sv2ExtendedJobError> {
+        Ok(Self::from_inner(ExtendedJob::from_custom_job(
+            set_custom_mining_job_to_inner(custom_job)?,
+            extranonce_prefix,
+            coinbase_outputs.iter().map(TxOutput::to_txout).collect(),
+            coinbase_tx_prefix,
+            coinbase_tx_suffix,
+            new_extended_mining_job_to_inner(job_message)?,
+        )))
+    }
+
+    /// Creates a job from prebuilt bytes, see `Sv2PrebuiltJob` and
+    /// `Sv2JobFactory::new_extended_job_from_prebuilt_job`.
+    ///
+    /// `job_message` carries the prebuilt bytes as given. They are also what the coinbase of a
+    /// found block is assembled from, so `get_coinbase_tx_prefix_with_bip141` and
+    /// `get_coinbase_tx_suffix_with_bip141` return them unchanged: no BIP141 data is added to
+    /// bytes the crate did not build. The coinbase outputs are left empty, as the bytes are
+    /// not parsed.
+    ///
+    /// `FailedToConvertMessage` if a field of `job_message` does not fit the protocol's field.
+    #[uniffi::constructor]
+    pub fn from_prebuilt_job(
+        extranonce_prefix: Vec<u8>,
+        job_message: NewExtendedMiningJob,
+    ) -> Result<Self, Sv2ExtendedJobError> {
+        Ok(Self::from_inner(ExtendedJob::from_prebuilt_job(
+            extranonce_prefix,
+            new_extended_mining_job_to_inner(job_message)?,
+        )))
+    }
+
+    /// Activates the job, setting the `ntime_start` of its `NewExtendedMiningJob` message. A
+    /// channel does this to its future jobs when its chain tip is updated.
+    ///
+    /// This changes this object only: a job a channel returned is a copy, and the channel's
+    /// own is not affected.
+    pub fn activate(&self, ntime_start: u32) -> Result<(), Sv2ExtendedJobError> {
+        let mut inner = self
+            .inner
+            .lock()
+            .map_err(|_| Sv2ExtendedJobError::LockError)?;
+        inner.activate(ntime_start);
+        Ok(())
+    }
+
+    /// Sets the extranonce prefix of the job. Meant for a job that was created for a group
+    /// channel and is then assigned to one extended channel.
+    ///
+    /// This changes this object only, see `activate`.
+    pub fn set_extranonce_prefix(
+        &self,
+        extranonce_prefix: Vec<u8>,
+    ) -> Result<(), Sv2ExtendedJobError> {
+        let mut inner = self
+            .inner
+            .lock()
+            .map_err(|_| Sv2ExtendedJobError::LockError)?;
+        inner.set_extranonce_prefix(extranonce_prefix);
+        Ok(())
+    }
+
     pub fn get_job_id(&self) -> Result<u32, Sv2ExtendedJobError> {
         let inner = self
             .inner

@@ -46,7 +46,8 @@ impl Sv2ExtendedChannelServer {
     /// reserved in its allocator like the one of a closed channel, see
     /// `Sv2ExtranonceAllocator::set_prev_hash`. A `max_target` that is not 32 bytes is refused
     /// before that, with `BadMaxTarget`, and so is a prefix object that was already given to a
-    /// channel or was built with `from_wire`, with `FailedToConsumeExtranoncePrefix`.
+    /// channel, was built with `from_wire` or was converted with `convert_to_extranonce_prefix`,
+    /// with `FailedToConsumeExtranoncePrefix`.
     ///
     /// The crate checks the prefix alone here, at most 32 bytes: unlike the setters, it accepts
     /// a prefix that passes 32 bytes together with `rollable_extranonce_size`.
@@ -374,15 +375,17 @@ impl Sv2ExtendedChannelServer {
         Ok(job)
     }
 
-    pub fn get_active_job(&self) -> Result<Sv2ExtendedJob, Sv2ServerExtendedChannelError> {
+    /// The active job, if any.
+    pub fn get_active_job(
+        &self,
+    ) -> Result<Option<Arc<Sv2ExtendedJob>>, Sv2ServerExtendedChannelError> {
         let channel = self
             .inner
             .lock()
             .map_err(|_| Sv2ServerExtendedChannelError::LockError)?;
-        let inner_job = channel
+        Ok(channel
             .get_active_job()
-            .ok_or(Sv2ServerExtendedChannelError::FailedToGetActiveJob)?;
-        Ok(Sv2ExtendedJob::from_inner(inner_job.clone()))
+            .map(|job| Arc::new(Sv2ExtendedJob::from_inner(job.clone()))))
     }
 
     pub fn get_future_job(
@@ -513,7 +516,8 @@ impl Sv2ExtendedChannelServer {
     /// Fails, leaving the channel unchanged, if the new prefix and the rollable extranonce exceed
     /// 32 bytes (`ExtranoncePrefixTooLarge`) or do not fit the coinbase `scriptSig` budget
     /// (`ScriptSigSizeTooLarge`). `FailedToConsumeExtranoncePrefix` for a prefix object that was
-    /// already given to a channel or was built with `from_wire`.
+    /// already given to a channel, was built with `from_wire` or was converted with
+    /// `convert_to_extranonce_prefix`.
     pub fn set_extranonce_prefix(
         &self,
         extranonce_prefix: Arc<Sv2ExtranoncePrefix>,

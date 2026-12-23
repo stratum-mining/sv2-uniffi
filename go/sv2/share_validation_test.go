@@ -48,7 +48,7 @@ func putOnTip(t *testing.T, channel *sv2.Sv2ExtendedChannelServer, prevHash []by
 	if err := channel.OnSetNewPrevHash(setNewPrevHashOn(prevHash, nbits)); err != nil {
 		t.Fatalf("OnSetNewPrevHash failed: %v", err)
 	}
-	job, err := channel.GetActiveJob()
+	job, err := some(channel.GetActiveJob())
 	if err != nil {
 		t.Fatalf("GetActiveJob failed: %v", err)
 	}
@@ -263,7 +263,7 @@ func TestShareValidation(t *testing.T) {
 	}
 	defer source.Destroy()
 	putOnTip(t, source, prevHashBytes(), channelsNbits)
-	sourceJob, err := source.GetActiveJob()
+	sourceJob, err := some(source.GetActiveJob())
 	if err != nil {
 		t.Fatalf("GetActiveJob(source) failed: %v", err)
 	}
@@ -279,7 +279,7 @@ func TestShareValidation(t *testing.T) {
 	if err := importer.OnGroupChannelJob(sourceJob); err != nil {
 		t.Fatalf("standard OnGroupChannelJob failed: %v", err)
 	}
-	imported, err := importer.GetActiveJob()
+	imported, err := some(importer.GetActiveJob())
 	if err != nil {
 		t.Fatalf("importer GetActiveJob failed: %v", err)
 	}
@@ -323,7 +323,7 @@ func TestShareValidation(t *testing.T) {
 	if err := fanOutGroup.OnSetNewPrevHash(setNewPrevHashOn(prevHashBytes(), channelsNbits)); err != nil {
 		t.Fatalf("group OnSetNewPrevHash failed: %v", err)
 	}
-	groupJob, err := fanOutGroup.GetActiveJob()
+	groupJob, err := some(fanOutGroup.GetActiveJob())
 	if err != nil {
 		t.Fatalf("group GetActiveJob failed: %v", err)
 	}
@@ -340,7 +340,7 @@ func TestShareValidation(t *testing.T) {
 	if err := memberExtended.OnGroupChannelJob(groupJob); err != nil {
 		t.Fatalf("extended OnGroupChannelJob(group job) failed: %v", err)
 	}
-	if job, err := memberExtended.GetActiveJob(); err != nil {
+	if job, err := some(memberExtended.GetActiveJob()); err != nil {
 		t.Fatalf("member GetActiveJob failed: %v", err)
 	} else {
 		id, _ := job.GetJobId()
@@ -357,7 +357,7 @@ func TestShareValidation(t *testing.T) {
 	if err := memberStandard.OnGroupChannelJob(groupJob); err != nil {
 		t.Fatalf("standard OnGroupChannelJob(group job) failed: %v", err)
 	}
-	if job, err := memberStandard.GetActiveJob(); err != nil {
+	if job, err := some(memberStandard.GetActiveJob()); err != nil {
 		t.Fatalf("standard member GetActiveJob failed: %v", err)
 	} else {
 		id, _ := job.GetJobId()
@@ -432,7 +432,7 @@ func TestShareValidation(t *testing.T) {
 	if err := sameIDGroup.OnSetNewPrevHash(setNewPrevHashOn(otherPrevHashBytes(), channelsNbits)); err != nil {
 		t.Fatalf("group OnSetNewPrevHash failed: %v", err)
 	}
-	sameIDJob, err := sameIDGroup.GetActiveJob()
+	sameIDJob, err := some(sameIDGroup.GetActiveJob())
 	if err != nil {
 		t.Fatalf("group GetActiveJob failed: %v", err)
 	}
@@ -484,7 +484,7 @@ func TestShareValidation(t *testing.T) {
 	defer jdcGroup.Destroy()
 	told := func() *sv2.Sv2ExtendedJob {
 		putOnTip(t, jdcExtended, prevHashBytes(), channelsNbits)
-		job, err := jdcExtended.GetActiveJob()
+		job, err := some(jdcExtended.GetActiveJob())
 		if err != nil {
 			t.Fatalf("GetActiveJob(jdc) failed: %v", err)
 		}
@@ -501,7 +501,7 @@ func TestShareValidation(t *testing.T) {
 	if err := jdcGroup.OnSetNewPrevHash(setNewPrevHashOn(prevHashBytes(), channelsNbits)); err != nil {
 		t.Fatalf("jdc group OnSetNewPrevHash failed: %v", err)
 	}
-	if job, err := jdcGroup.GetActiveJob(); err != nil {
+	if job, err := some(jdcGroup.GetActiveJob()); err != nil {
 		t.Fatalf("jdc group GetActiveJob failed: %v", err)
 	} else {
 		message, _ := job.GetJobMessage()
@@ -516,7 +516,7 @@ func TestShareValidation(t *testing.T) {
 	if err := jdcStandard.OnSetNewPrevHash(setNewPrevHashOn(prevHashBytes(), channelsNbits)); err != nil {
 		t.Fatalf("jdc standard OnSetNewPrevHash failed: %v", err)
 	}
-	jdcStandardJob, err := jdcStandard.GetActiveJob()
+	jdcStandardJob, err := some(jdcStandard.GetActiveJob())
 	if err != nil {
 		t.Fatalf("jdc standard GetActiveJob failed: %v", err)
 	}
@@ -727,7 +727,7 @@ func TestShareValidation(t *testing.T) {
 	if err := bareChannel.OnSetNewPrevHash(setNewPrevHashOn(prevHashBytes(), easyNbits)); err != nil {
 		t.Fatalf("OnSetNewPrevHash failed: %v", err)
 	}
-	bareJob, err := bareChannel.GetActiveJob()
+	bareJob, err := some(bareChannel.GetActiveJob())
 	if err != nil {
 		t.Fatalf("GetActiveJob failed: %v", err)
 	}
@@ -789,7 +789,7 @@ func TestShareValidation(t *testing.T) {
 		if err := capped.OnNewTemplate(makeTemplate(false), []sv2.TxOutput{makeTxOutput()}); err != nil {
 			t.Fatalf("OnNewTemplate(future=false) failed: %v", err)
 		}
-		job, err := capped.GetActiveJob()
+		job, err := some(capped.GetActiveJob())
 		if err != nil {
 			t.Fatalf("GetActiveJob failed: %v", err)
 		}
@@ -837,7 +837,7 @@ func TestShareValidation(t *testing.T) {
 	tagged := mustExtended(nil)
 	defer tagged.Destroy()
 	putOnTip(t, tagged, prevHashBytes(), channelsNbits)
-	taggedJob, err := tagged.GetActiveJob()
+	taggedJob, err := some(tagged.GetActiveJob())
 	if err != nil {
 		t.Fatalf("GetActiveJob(tagged) failed: %v", err)
 	}
@@ -915,7 +915,7 @@ func TestShareValidation(t *testing.T) {
 	if err := tiplessExtendedChannel.OnNewTemplate(makeTemplate(false), []sv2.TxOutput{makeTxOutput()}); err != nil {
 		t.Fatalf("extended OnNewTemplate failed: %v", err)
 	}
-	if job, err := tiplessExtendedChannel.GetActiveJob(); err != nil {
+	if job, err := some(tiplessExtendedChannel.GetActiveJob()); err != nil {
 		t.Fatalf("extended GetActiveJob failed: %v", err)
 	} else {
 		job.Destroy()
@@ -926,8 +926,8 @@ func TestShareValidation(t *testing.T) {
 	if tip, err := tiplessExtendedChannel.GetChainTip(); err != nil || tip == nil || !bytes.Equal(tip.PrevHash, otherPrevHashBytes()) {
 		t.Fatalf("extended GetChainTip() = (%v, %v), want the new chain tip", tip, err)
 	}
-	if _, err := tiplessExtendedChannel.GetActiveJob(); !errors.Is(err, sv2.ErrSv2ServerExtendedChannelErrorFailedToGetActiveJob) {
-		t.Fatalf("expected no active extended job after the tip moved, got %v", err)
+	if job, err := tiplessExtendedChannel.GetActiveJob(); err != nil || job != nil {
+		t.Fatalf("expected no active extended job after the tip moved, got (%v, %v)", job, err)
 	}
 	groupChannel, err := group("test")
 	if err != nil {
@@ -943,7 +943,7 @@ func TestShareValidation(t *testing.T) {
 	if err := groupChannel.OnNewTemplate(makeTemplate(false), []sv2.TxOutput{makeTxOutput()}); err != nil {
 		t.Fatalf("group OnNewTemplate failed: %v", err)
 	}
-	if job, err := groupChannel.GetActiveJob(); err != nil {
+	if job, err := some(groupChannel.GetActiveJob()); err != nil {
 		t.Fatalf("group GetActiveJob failed: %v", err)
 	} else {
 		job.Destroy()
@@ -954,8 +954,8 @@ func TestShareValidation(t *testing.T) {
 	if tip, err := groupChannel.GetChainTip(); err != nil || tip == nil || !bytes.Equal(tip.PrevHash, otherPrevHashBytes()) {
 		t.Fatalf("group GetChainTip() = (%v, %v), want the new chain tip", tip, err)
 	}
-	if _, err := groupChannel.GetActiveJob(); !errors.Is(err, sv2.ErrSv2ServerGroupChannelErrorFailedToGetActiveJob) {
-		t.Fatalf("expected no active group job after the tip moved, got %v", err)
+	if job, err := groupChannel.GetActiveJob(); err != nil || job != nil {
+		t.Fatalf("expected no active group job after the tip moved, got (%v, %v)", job, err)
 	}
 
 	standardChannel, err := standard("test")
@@ -972,7 +972,7 @@ func TestShareValidation(t *testing.T) {
 	if err := standardChannel.OnNewTemplate(makeTemplate(false), []sv2.TxOutput{makeTxOutput()}); err != nil {
 		t.Fatalf("standard OnNewTemplate failed: %v", err)
 	}
-	if job, err := standardChannel.GetActiveJob(); err != nil {
+	if job, err := some(standardChannel.GetActiveJob()); err != nil {
 		t.Fatalf("standard GetActiveJob failed: %v", err)
 	} else {
 		job.Destroy()
@@ -983,8 +983,8 @@ func TestShareValidation(t *testing.T) {
 	if tip, err := standardChannel.GetChainTip(); err != nil || tip == nil || !bytes.Equal(tip.PrevHash, otherPrevHashBytes()) {
 		t.Fatalf("standard GetChainTip() = (%v, %v), want the new chain tip", tip, err)
 	}
-	if _, err := standardChannel.GetActiveJob(); !errors.Is(err, sv2.ErrSv2ServerStandardChannelErrorFailedToGetActiveJob) {
-		t.Fatalf("expected no active standard job after the tip moved, got %v", err)
+	if job, err := standardChannel.GetActiveJob(); err != nil || job != nil {
+		t.Fatalf("expected no active standard job after the tip moved, got (%v, %v)", job, err)
 	}
 
 	// A custom job whose coinbase prefix does not fit the coinbase scriptSig is refused.
@@ -1015,8 +1015,8 @@ func TestShareValidation(t *testing.T) {
 	if _, reason := submitShare(t, moved, movedJobID, 0); !refusedAs(reason, sv2.ShareValidationErrorStale) {
 		t.Fatalf("a share on a custom job of the tip the channel left is not stale: %v", reason)
 	}
-	if _, err := moved.GetActiveJob(); !errors.Is(err, sv2.ErrSv2ServerExtendedChannelErrorFailedToGetActiveJob) {
-		t.Fatalf("expected no active extended job after the tip moved, got %v", err)
+	if job, err := moved.GetActiveJob(); err != nil || job != nil {
+		t.Fatalf("expected no active extended job after the tip moved, got (%v, %v)", job, err)
 	}
 
 	// A job imported under the id of a past job replaces it.
@@ -1026,7 +1026,7 @@ func TestShareValidation(t *testing.T) {
 	if err := pastNamesake.OnNewTemplate(makeTemplate(false), groupOutputs); err != nil {
 		t.Fatalf("OnNewTemplate(future=false) failed: %v", err)
 	}
-	secondJob, err := pastNamesake.GetActiveJob()
+	secondJob, err := some(pastNamesake.GetActiveJob())
 	if err != nil {
 		t.Fatalf("GetActiveJob failed: %v", err)
 	}
@@ -1048,7 +1048,7 @@ func TestShareValidation(t *testing.T) {
 	if err := namesakeGroup.OnSetNewPrevHash(setNewPrevHashOn(prevHashBytes(), channelsNbits)); err != nil {
 		t.Fatalf("group OnSetNewPrevHash failed: %v", err)
 	}
-	namesake, err := namesakeGroup.GetActiveJob()
+	namesake, err := some(namesakeGroup.GetActiveJob())
 	if err != nil {
 		t.Fatalf("group GetActiveJob failed: %v", err)
 	}
@@ -1059,7 +1059,7 @@ func TestShareValidation(t *testing.T) {
 	if err := pastNamesake.OnGroupChannelJob(namesake); err != nil {
 		t.Fatalf("OnGroupChannelJob under a past id failed: %v", err)
 	}
-	if job, err := pastNamesake.GetActiveJob(); err != nil {
+	if job, err := some(pastNamesake.GetActiveJob()); err != nil {
 		t.Fatalf("GetActiveJob after the import failed: %v", err)
 	} else {
 		id, _ := job.GetJobId()
@@ -1195,7 +1195,7 @@ func TestShareValidation(t *testing.T) {
 	}
 
 	// A standard channel does not take a custom job, which belongs to one extended channel.
-	customActive, err := sameTip.GetActiveJob()
+	customActive, err := some(sameTip.GetActiveJob())
 	if err != nil {
 		t.Fatalf("GetActiveJob(custom) failed: %v", err)
 	}
@@ -1216,7 +1216,7 @@ func TestShareValidation(t *testing.T) {
 	}
 	// Nor a job of another full extranonce size, whose coinbase does not hold together
 	// around the standard channel's prefix.
-	keptActive, err := kept.GetActiveJob()
+	keptActive, err := some(kept.GetActiveJob())
 	if err != nil {
 		t.Fatalf("GetActiveJob(kept) failed: %v", err)
 	}
@@ -1232,7 +1232,7 @@ func TestShareValidation(t *testing.T) {
 
 	// activeJobID returns the id of the channel's active job.
 	activeJobID := func(channel *sv2.Sv2ExtendedChannelServer) uint32 {
-		job, err := channel.GetActiveJob()
+		job, err := some(channel.GetActiveJob())
 		if err != nil {
 			t.Fatalf("GetActiveJob failed: %v", err)
 		}
@@ -1275,7 +1275,7 @@ func TestShareValidation(t *testing.T) {
 	defer stdRetargeted.Destroy()
 	// stdActiveJobID returns the id of the standard channel's active job.
 	stdActiveJobID := func() uint32 {
-		job, err := stdRetargeted.GetActiveJob()
+		job, err := some(stdRetargeted.GetActiveJob())
 		if err != nil {
 			t.Fatalf("standard GetActiveJob failed: %v", err)
 		}
@@ -1400,7 +1400,7 @@ func TestShareValidation(t *testing.T) {
 	if err := aheadGroup.OnSetNewPrevHash(aheadTip); err != nil {
 		t.Fatalf("group OnSetNewPrevHash failed: %v", err)
 	}
-	aheadJob, err := aheadGroup.GetActiveJob()
+	aheadJob, err := some(aheadGroup.GetActiveJob())
 	if err != nil {
 		t.Fatalf("group GetActiveJob failed: %v", err)
 	}
@@ -1414,7 +1414,7 @@ func TestShareValidation(t *testing.T) {
 	if err := behind.OnGroupChannelJob(aheadJob); err != nil {
 		t.Fatalf("OnGroupChannelJob(job ahead of the chain tip) failed: %v", err)
 	}
-	importedJob, err := behind.GetActiveJob()
+	importedJob, err := some(behind.GetActiveJob())
 	if err != nil {
 		t.Fatalf("GetActiveJob(imported) failed: %v", err)
 	}
@@ -1467,7 +1467,7 @@ func TestShareValidation(t *testing.T) {
 	witnessed := mustExtended(nil)
 	defer witnessed.Destroy()
 	activeCoinbasePrefix := func() []byte {
-		job, err := witnessed.GetActiveJob()
+		job, err := some(witnessed.GetActiveJob())
 		if err != nil {
 			t.Fatalf("GetActiveJob(custom) failed: %v", err)
 		}
@@ -1547,7 +1547,7 @@ func TestShareValidation(t *testing.T) {
 	if err := pathed.OnSetNewPrevHash(setNewPrevHashOn(prevHashBytes(), channelsNbits)); err != nil {
 		t.Fatalf("OnSetNewPrevHash failed: %v", err)
 	}
-	pathedJob, err := pathed.GetActiveJob()
+	pathedJob, err := some(pathed.GetActiveJob())
 	if err != nil {
 		t.Fatalf("GetActiveJob(merkle path) failed: %v", err)
 	}
@@ -1603,7 +1603,7 @@ func TestShareValidation(t *testing.T) {
 	if err := rotated.OnSetNewPrevHash(setNewPrevHashOn(prevHashBytes(), easyNbits)); err != nil {
 		t.Fatalf("rotated OnSetNewPrevHash failed: %v", err)
 	}
-	rotatedJob, err := rotated.GetActiveJob()
+	rotatedJob, err := some(rotated.GetActiveJob())
 	if err != nil {
 		t.Fatalf("rotated GetActiveJob failed: %v", err)
 	}

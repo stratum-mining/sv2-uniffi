@@ -46,7 +46,8 @@ impl Sv2StandardChannelServer {
     /// reserved in its allocator like the one of a closed channel, see
     /// `Sv2ExtranonceAllocator::set_prev_hash`. A `max_target` that is not 32 bytes is refused
     /// before that, with `BadMaxTarget`, and so is a prefix object that was already given to a
-    /// channel or was built with `from_wire`, with `FailedToConsumeExtranoncePrefix`.
+    /// channel, was built with `from_wire` or was converted with `convert_to_extranonce_prefix`,
+    /// with `FailedToConsumeExtranoncePrefix`.
     ///
     /// `max_past_jobs` caps the past jobs kept under the current chain tip; unset and 0 both
     /// select the crate default.
@@ -336,15 +337,17 @@ impl Sv2StandardChannelServer {
         Ok(job)
     }
 
-    pub fn get_active_job(&self) -> Result<Arc<Sv2StandardJob>, Sv2ServerStandardChannelError> {
+    /// The active job, if any.
+    pub fn get_active_job(
+        &self,
+    ) -> Result<Option<Arc<Sv2StandardJob>>, Sv2ServerStandardChannelError> {
         let channel = self
             .inner
             .lock()
             .map_err(|_| Sv2ServerStandardChannelError::LockError)?;
-        let inner_job = channel
+        Ok(channel
             .get_active_job()
-            .ok_or(Sv2ServerStandardChannelError::FailedToGetActiveJob)?;
-        Ok(Arc::new(Sv2StandardJob::from_inner(inner_job.clone())))
+            .map(|job| Arc::new(Sv2StandardJob::from_inner(job.clone()))))
     }
 
     pub fn get_future_job(
@@ -490,7 +493,8 @@ impl Sv2StandardChannelServer {
     /// Fails, leaving the channel unchanged, if the new prefix exceeds 32 bytes
     /// (`ExtranoncePrefixTooLarge`) or does not fit the coinbase `scriptSig` budget
     /// (`ScriptSigSizeTooLarge`). `FailedToConsumeExtranoncePrefix` for a prefix object that was
-    /// already given to a channel or was built with `from_wire`.
+    /// already given to a channel, was built with `from_wire` or was converted with
+    /// `convert_to_extranonce_prefix`.
     pub fn set_extranonce_prefix(
         &self,
         extranonce_prefix: Arc<Sv2ExtranoncePrefix>,

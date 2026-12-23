@@ -713,21 +713,17 @@ int main() {
             require(channel_group->get_active_job() != nullptr, "group has no active job");
             channel_group->on_set_new_prev_hash(make_set_new_prev_hash(other_prev_hash_bytes()));
             require(channel_group->get_chain_tip()->prev_hash == other_prev_hash_bytes(), "group chain tip not moved");
-            expect_error<group_err::FailedToGetActiveJob>(
-                [&] { (void)channel_group->get_active_job(); }, "group active job after the tip moved"
-            );
+            require(channel_group->get_active_job() == nullptr, "group active job after the tip moved");
         }
         {
             auto channel_standard = standard("test");
             channel_standard->on_set_new_prev_hash(make_set_new_prev_hash(prev_hash_bytes()));
             require(channel_standard->get_chain_tip()->prev_hash == prev_hash_bytes(), "standard chain tip not set");
             channel_standard->on_new_template(make_template(false), make_outputs());
-            (void)channel_standard->get_active_job();
+            require(channel_standard->get_active_job() != nullptr, "standard channel has no active job");
             channel_standard->on_set_new_prev_hash(make_set_new_prev_hash(other_prev_hash_bytes()));
             require(channel_standard->get_chain_tip()->prev_hash == other_prev_hash_bytes(), "standard chain tip not moved");
-            expect_error<std_err::FailedToGetActiveJob>(
-                [&] { (void)channel_standard->get_active_job(); }, "standard active job after the tip moved"
-            );
+            require(channel_standard->get_active_job() == nullptr, "standard active job after the tip moved");
         }
 
         // A custom job whose coinbase prefix does not fit the coinbase scriptSig is refused.
@@ -780,9 +776,7 @@ int main() {
             require(tipless->get_active_job() != nullptr, "extended channel has no active job");
             tipless->on_set_new_prev_hash(make_set_new_prev_hash(other_prev_hash_bytes()));
             require(tipless->get_chain_tip()->prev_hash == other_prev_hash_bytes(), "extended chain tip not moved");
-            expect_error<ext_err::FailedToGetActiveJob>(
-                [&] { (void)tipless->get_active_job(); }, "extended active job after the tip moved"
-            );
+            require(tipless->get_active_job() == nullptr, "extended active job after the tip moved");
         }
 
         // A job imported under the id of a past job replaces it.

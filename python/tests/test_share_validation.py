@@ -578,20 +578,18 @@ def test_share_validation():
             raise Exception("a refused channel was added to the group")
 
         # a SetNewPrevHash with no future job kept is applied, and the active job goes
-        for channel, error in (
-            (extended(), Sv2ServerExtendedChannelError.FailedToGetActiveJob),
-            (group(), Sv2ServerGroupChannelError.FailedToGetActiveJob),
-            (standard(), Sv2ServerStandardChannelError.FailedToGetActiveJob),
-        ):
+        for channel in (extended(), group(), standard()):
             channel.on_set_new_prev_hash(_set_new_prev_hash())
             if channel.get_chain_tip().prev_hash != PREV_HASH:
                 raise Exception("a SetNewPrevHash with no future job did not set the chain tip")
             channel.on_new_template(_template(future=False), _outputs())
-            channel.get_active_job()
+            if channel.get_active_job() is None:
+                raise Exception("no active job after a template that is not a future one")
             channel.on_set_new_prev_hash(_set_new_prev_hash(OTHER_PREV_HASH))
             if channel.get_chain_tip().prev_hash != OTHER_PREV_HASH:
                 raise Exception("a SetNewPrevHash with no future job did not move the chain tip")
-            _expect(error, channel.get_active_job, "active job after the chain tip moved without a future job")
+            if channel.get_active_job() is not None:
+                raise Exception("active job after the chain tip moved without a future job")
 
         # a custom job whose coinbase prefix does not fit the coinbase scriptSig is refused
         def custom_job(coinbase_prefix):

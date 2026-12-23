@@ -1,15 +1,76 @@
 pub mod error;
 pub mod extended;
+pub mod factory;
 pub mod standard;
 
 use crate::messages::{
-    inner_to_sv2_message, mining::SetCustomMiningJob, template_distribution::NewTemplate,
+    error::Sv2MessageError,
+    inner_to_sv2_message,
+    mining::{NewExtendedMiningJob, NewMiningJob, SetCustomMiningJob},
+    sv2_message_to_inner,
+    template_distribution::NewTemplate,
     Sv2Message,
 };
 use binary_sv2::U256Owned;
 use channels_sv2::server::jobs::{JobOrigin, PrebuiltJob};
+use mining_sv2::{NewExtendedMiningJobOwned, NewMiningJobOwned, SetCustomMiningJobOwned};
 use parsers_sv2::{AnyMessageOwned, MiningOwned, TemplateDistributionOwned};
 use std::convert::TryInto;
+use template_distribution_sv2::NewTemplateOwned;
+
+/// Why a message record could not be handed to the crate as the message it stands for.
+pub(crate) enum MessageConversionError {
+    /// A field does not fit the protocol's field.
+    Failed(Sv2MessageError),
+    /// The conversion gave back a message of another kind than it was given.
+    Mismatch,
+}
+
+pub(crate) fn new_template_to_inner(
+    message: NewTemplate,
+) -> Result<NewTemplateOwned, MessageConversionError> {
+    match sv2_message_to_inner(Sv2Message::NewTemplate { message })
+        .map_err(MessageConversionError::Failed)?
+    {
+        AnyMessageOwned::TemplateDistribution(TemplateDistributionOwned::NewTemplate(inner)) => {
+            Ok(inner)
+        }
+        _ => Err(MessageConversionError::Mismatch),
+    }
+}
+
+pub(crate) fn set_custom_mining_job_to_inner(
+    message: SetCustomMiningJob,
+) -> Result<SetCustomMiningJobOwned, MessageConversionError> {
+    match sv2_message_to_inner(Sv2Message::SetCustomMiningJob { message })
+        .map_err(MessageConversionError::Failed)?
+    {
+        AnyMessageOwned::Mining(MiningOwned::SetCustomMiningJob(inner)) => Ok(inner),
+        _ => Err(MessageConversionError::Mismatch),
+    }
+}
+
+pub(crate) fn new_extended_mining_job_to_inner(
+    message: NewExtendedMiningJob,
+) -> Result<NewExtendedMiningJobOwned, MessageConversionError> {
+    match sv2_message_to_inner(Sv2Message::NewExtendedMiningJob { message })
+        .map_err(MessageConversionError::Failed)?
+    {
+        AnyMessageOwned::Mining(MiningOwned::NewExtendedMiningJob(inner)) => Ok(inner),
+        _ => Err(MessageConversionError::Mismatch),
+    }
+}
+
+pub(crate) fn new_mining_job_to_inner(
+    message: NewMiningJob,
+) -> Result<NewMiningJobOwned, MessageConversionError> {
+    match sv2_message_to_inner(Sv2Message::NewMiningJob { message })
+        .map_err(MessageConversionError::Failed)?
+    {
+        AnyMessageOwned::Mining(MiningOwned::NewMiningJob(inner)) => Ok(inner),
+        _ => Err(MessageConversionError::Mismatch),
+    }
+}
 
 /// The message a server job was built from.
 #[derive(uniffi::Enum)]

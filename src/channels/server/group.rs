@@ -199,17 +199,18 @@ impl Sv2GroupChannelServer {
         Ok(channel.get_channel_ids().copied().collect())
     }
 
-    /// The active job of the group, for its member channels to import through their
+    /// The active job of the group, if any, for its member channels to import through their
     /// `on_group_channel_job`.
-    pub fn get_active_job(&self) -> Result<Arc<Sv2ExtendedJob>, Sv2ServerGroupChannelError> {
+    pub fn get_active_job(
+        &self,
+    ) -> Result<Option<Arc<Sv2ExtendedJob>>, Sv2ServerGroupChannelError> {
         let channel = self
             .inner
             .lock()
             .map_err(|_| Sv2ServerGroupChannelError::LockError)?;
-        let inner_job = channel
+        Ok(channel
             .get_active_job()
-            .ok_or(Sv2ServerGroupChannelError::FailedToGetActiveJob)?;
-        Ok(Arc::new(Sv2ExtendedJob::from_inner(inner_job.clone())))
+            .map(|job| Arc::new(Sv2ExtendedJob::from_inner(job.clone()))))
     }
 
     /// The future job `job_id` of the group, if it keeps one.

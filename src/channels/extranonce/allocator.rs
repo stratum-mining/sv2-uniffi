@@ -317,6 +317,11 @@ pub enum Sv2ExtranonceAllocatorError {
     LockError,
     /// The prefix object was given to a channel.
     PrefixAlreadyConsumed,
+    /// The prefix is one an allocator produced, not yet converted with
+    /// `Sv2ExtranoncePrefix::convert_to_extranonce_prefix`.
+    PrefixIsAllocated,
+    /// The prefix is not one an allocator produced, or was already converted.
+    PrefixNotAllocated,
     /// The seed is not 16 bytes.
     InvalidSeed,
     /// The `prev_hash` is not 32 bytes.
