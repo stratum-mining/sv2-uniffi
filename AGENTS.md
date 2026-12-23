@@ -22,6 +22,18 @@ The same goes for the language directories: behaviour that every language needs 
 
 This repository depends on the `stratum` crates as released on crates.io, never on a git revision. A change this repository needs in a crate goes to `stratum` first, as its own issue and PR there, and reaches here with the next release. Whenever a bump of the `stratum` crates changes a message struct or a channel API, the Rust wrappers and the tests and examples of every language change in the same PR as the bump.
 
+### Following a `stratum` release
+
+This repository is the layer programs in other languages bind against to reach `stratum`, so when `stratum` changes, the exported API changes with it, in full. Fixing what no longer compiles is where a bump starts, not what it is. Whenever bumping the `stratum` crates, read every commit between the two releases that touches a crate this repository wraps, breaking or not, and work out what each one means for a Python, C++ or Go caller:
+
+- a new public function or type on something the exported API already covers (a channel, the allocator, the handshake, a message) gets its binding in the same PR, with its tests in every language;
+- a behaviour change that compiles unchanged (a value a crate starts to refuse, a check it starts to make, an obligation it puts on the application) gets a test and a line in the documentation of the functions it reaches;
+- a change with no effect on a caller is still listed, with the reason.
+
+The PR description carries that list, one entry per change, so the human can see nothing was skipped. Leaving a change out of the bindings is the human's decision, recorded there.
+
+Following a release in full does not make this repository more than bindings. Whenever a release leaves the application with something to get right (an order of calls, a check to make before a call, a value to keep in step with the crate), document it on the functions involved, as the crate documents it. Do not add code that makes the check on the application's behalf, and do not fill in what the crate lacks: an application written in Python, C++ or Go is trusted with what one written in Rust is trusted with, and what is missing from a crate is a `stratum` issue.
+
 ## The exported API
 
 The items under `src/` that carry a `uniffi` derive or `#[uniffi::export]` are the API of every supported language at once. A renamed record field, enum variant, method or error is a breaking change for Python, C++ and Go programs, even when the wire format is untouched.
