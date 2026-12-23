@@ -57,6 +57,10 @@ impl Sv2Decoder {
     /// run again on new objects.
     ///
     /// Before the handshake is complete nothing is read and the call is `NotInTransportMode`.
+    ///
+    /// A float field is handed over as the frame has it: the crate does not check it on
+    /// decode, so that the application can see a value the protocol forbids (NaN, infinite or
+    /// negative, `-0.0` too) and treat it as the protocol error it is.
     pub fn try_decode(
         &self,
         data: Vec<u8>,
@@ -77,7 +81,7 @@ impl Sv2Decoder {
         fill(&mut inner_decoder, &data)?;
         let decrypt_state = decrypt.take().ok_or(Sv2CodecError::FailedToDecryptFrame)?;
 
-        let mut sv2_frame = match inner_decoder.next_transport_frame(decrypt_state) {
+        let sv2_frame = match inner_decoder.next_transport_frame(decrypt_state) {
             Ok(Decrypted::Frame(frame, decrypt_state)) => {
                 *decrypt = Some(decrypt_state);
                 frame
@@ -94,16 +98,22 @@ impl Sv2Decoder {
         };
         drop(state_guard);
 
-        let sv2_frame_header = sv2_frame.header();
-        let parsed: Result<InnerAnyMessage, ParserError> =
-            (sv2_frame_header, sv2_frame.payload()).try_into();
-        match parsed.map(|message| inner_to_sv2_message(&message.into_owned())) {
-            Ok(message) => Ok(message),
-            Err(ParserError::UnknownExtension(extension_type)) => {
-                Err(Sv2CodecError::UnknownExtension { extension_type })
-            }
-            Err(_) => Err(Sv2CodecError::FailedToDecodeFrame),
+        frame_to_message(sv2_frame)
+    }
+}
+
+/// Reads the message a frame carries.
+pub(crate) fn frame_to_message(
+    mut frame: codec_sv2::SerializedFrame,
+) -> Result<Sv2Message, Sv2CodecError> {
+    let header = frame.header();
+    let parsed: Result<InnerAnyMessage, ParserError> = (header, frame.payload()).try_into();
+    match parsed.map(|message| inner_to_sv2_message(&message.into_owned())) {
+        Ok(message) => Ok(message),
+        Err(ParserError::UnknownExtension(extension_type)) => {
+            Err(Sv2CodecError::UnknownExtension { extension_type })
         }
+        Err(_) => Err(Sv2CodecError::FailedToDecodeFrame),
     }
 }
 

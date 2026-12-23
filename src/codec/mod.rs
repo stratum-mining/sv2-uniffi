@@ -2,6 +2,7 @@ mod certificate;
 mod decoder;
 mod encoder;
 mod error;
+mod plain;
 mod state;
 
 #[cfg(test)]
@@ -138,7 +139,7 @@ mod tests {
     #[test]
     fn a_float_that_is_not_a_hashrate_is_not_encoded() {
         let (initiator, _) = transport_pair();
-        for nominal_hash_rate in [f32::NAN, f32::INFINITY, -1.0] {
+        for nominal_hash_rate in [f32::NAN, f32::INFINITY, -1.0, -0.0] {
             let message = Sv2Message::UpdateChannel {
                 message: UpdateChannel {
                     channel_id: 1,
@@ -175,6 +176,33 @@ mod tests {
         ));
         // the handshake stays complete: only reading is over
         assert!(responder.handshake_complete().unwrap());
+    }
+
+    #[test]
+    fn a_float_the_protocol_forbids_is_decoded_as_it_is() {
+        let mut frame = plain_frame(Sv2Message::UpdateChannel {
+            message: UpdateChannel {
+                channel_id: 1,
+                nominal_hash_rate: 1.0,
+                max_target: vec![0xff; 32],
+            },
+        });
+        // the float follows the 6 bytes of the header and the 4 of the channel id
+        frame[10..14].copy_from_slice(&f32::NAN.to_le_bytes());
+        let decoder = crate::codec::plain::Sv2PlainDecoder::new();
+        let mut offset = 0;
+        let decoded = loop {
+            let size = decoder.buffer_size().unwrap() as usize;
+            match decoder.try_decode(frame[offset..offset + size].to_vec()) {
+                Ok(message) => break message,
+                Err(Sv2CodecError::MissingBytes) => offset += size,
+                Err(error) => panic!("unexpected error: {}", error),
+            }
+        };
+        match decoded {
+            Sv2Message::UpdateChannel { message } => assert!(message.nominal_hash_rate.is_nan()),
+            _ => panic!("unexpected message"),
+        }
     }
 
     #[test]
@@ -334,15 +362,9 @@ mod tests {
 
     /// The frame a message is written as, before encryption: header and payload.
     fn plain_frame(message: Sv2Message) -> Vec<u8> {
-        use codec_sv2::EncodableFrame;
-        let frame: codec_sv2::MessageFrame<parsers_sv2::AnyMessageOwned> =
-            crate::messages::sv2_message_to_inner(message)
-                .unwrap()
-                .try_into()
-                .unwrap();
-        let mut bytes = vec![0; EncodableFrame::encoded_length(&frame)];
-        frame.encode_into(&mut bytes).unwrap();
-        bytes
+        crate::codec::plain::Sv2PlainEncoder::new()
+            .encode(message)
+            .unwrap()
     }
 
     #[test]
