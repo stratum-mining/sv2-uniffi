@@ -8,7 +8,7 @@ import (
 )
 
 func TestStandardChannelServerLifecycle(t *testing.T) {
-	allocator, err := sv2.NewSv2ExtranonceAllocator([]byte{0xff}, 32, 256)
+	allocator, err := sv2.NewSv2ExtranonceAllocator([]byte{0xff}, 32, 256, 0, testSeed(t))
 	if err != nil {
 		t.Fatalf("NewSv2ExtranonceAllocator failed: %v", err)
 	}
@@ -29,6 +29,7 @@ func TestStandardChannelServerLifecycle(t *testing.T) {
 		1,
 		1.0,
 		"test",
+		nil,
 	)
 	if err != nil {
 		t.Fatalf("NewSv2StandardChannelServer failed: %v", err)
@@ -68,7 +69,7 @@ func TestStandardChannelServerLifecycle(t *testing.T) {
 		t.Fatalf("OnSetNewPrevHash failed: %v", err)
 	}
 
-	activeJob, err := channel.GetActiveJob()
+	activeJob, err := some(channel.GetActiveJob())
 	if err != nil {
 		t.Fatalf("GetActiveJob failed: %v", err)
 	}
@@ -93,7 +94,7 @@ func TestStandardChannelServerLifecycle(t *testing.T) {
 		t.Fatalf("OnNewTemplate(future=false) failed: %v", err)
 	}
 
-	activeJob2, err := channel.GetActiveJob()
+	activeJob2, err := some(channel.GetActiveJob())
 	if err != nil {
 		t.Fatalf("GetActiveJob after non-future template failed: %v", err)
 	}

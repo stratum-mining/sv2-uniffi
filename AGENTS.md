@@ -18,9 +18,46 @@ Every protocol decision is made by a `stratum` crate: the Noise handshake and th
 
 The same goes for the language directories: behaviour that every language needs is exposed once from the Rust crate, not written again in Python, C++ and Go.
 
+### Which crates the exported API exposes
+
+The exported API exposes three things, each in the shape its crate gives it:
+
+- a session, from `codec_sv2`: the handshake, and messages encoded to and decoded from a byte stream, encrypted or plain;
+- the messages, from the four subprotocol crates (`common_messages_sv2`, `mining_sv2`, `template_distribution_sv2`, `job_declaration_sv2`) and `extensions_sv2`: one record a message, and what those crates have next to their messages (constants, flag helpers, the value of a TLV field);
+- channels, from `channels_sv2`: the allocator and its prefixes, the server and client channels, their jobs, the job factory, vardiff and the utilities.
+
+Every other crate is plumbing and stays hidden behind the session: `noise_sv2`, `framing_sv2`, `binary_sv2` and `buffer_sv2`, which `codec_sv2` is built on, and `parsers_sv2`, which the wrappers use to tell what a frame holds. `handlers_sv2` is not a dependency. A caller never sees a frame, a cipher, a parser or a serializer. Do not bind their public API, and do not add a function because one of them has it. What reaches a caller from them is only what a caller of the session cannot do without, and each such piece is named here:
+
+- from `noise_sv2`: the authority's keys and the certificate a responder presents (`sv2_certificate_sign` and the functions next to it), since an authority issues certificates outside any session;
+- from `parsers_sv2`: nothing of its own; it decides what a frame holds, inside the session's decode.
+
+Whenever a change would add to that list, stop and ask. [`sv2-ffi`](https://github.com/stratum-mining/sv2-ffi) draws the same line for C.
+
 ## Cross-repo development
 
 This repository depends on the `stratum` crates as released on crates.io, never on a git revision. A change this repository needs in a crate goes to `stratum` first, as its own issue and PR there, and reaches here with the next release. Whenever a bump of the `stratum` crates changes a message struct or a channel API, the Rust wrappers and the tests and examples of every language change in the same PR as the bump.
+
+### The whole public API of the exposed crates
+
+For the crates the exported API exposes (`channels_sv2`, `codec_sv2`, the four subprotocol message crates and `extensions_sv2`), it covers their whole public API, not the part someone needed first: a program in Python, C++ or Go gets what a Rust program gets from those crates. This does not extend to the crates under `codec_sv2`: their public API is not a list of things to bind.
+
+[`api-coverage.txt`](api-coverage.txt) has a line for every public item of the exposed crates: the exported names it is reached through, or the reason it is left out. `scripts/api-coverage.sh` checks that file against the crates and the sources under `src/`, and CI runs it, so an item without a line fails the build. Only a line that leaves items out may match more than one, and it states how many: a new item of a crate is never taken in by a pattern written before it existed. A line says what is true of the crate and of `src/`: an item is "reached through" an exported name only when a caller of that name gets all the item gives.
+
+The check does not see enum variants, struct fields or trait implementations: their type stands for them. For the variants of the errors a channel, the allocator, a job and the job factory return, the `From` implementation that maps the crate's error matches without a wildcard arm, so a new variant does not compile until it is named. Whenever adding an error enum, write it the same way.
+
+A reason to leave an item out is one of: it is one of Rust's own means with nothing in it for another language (a lifetime conversion, a conversion between two Rust types), it is a part a channel or a session is built from and drives itself (among them what `codec_sv2` re-exports of the crates under it), UniFFI cannot express it (say what and why), or the human decided it, with the date. "Nobody asked for it yet" is not a reason, and neither is "it is a lot of work". Whenever the list of items left out would grow, stop and ask.
+
+### Following a `stratum` release
+
+This repository is the layer programs in other languages bind against to reach `stratum`, so when `stratum` changes, the exported API changes with it, in full. Fixing what no longer compiles is where a bump starts, not what it is. Whenever bumping the `stratum` crates, read every commit between the two releases that touches a crate this repository wraps, breaking or not, and work out what each one means for a Python, C++ or Go caller:
+
+- a new public item of an exposed crate gets its binding in the same PR, with its tests in every language, and its line in `api-coverage.txt`: the check fails until it has one. A new public item of a crate under `codec_sv2` gets none, unless the session cannot be used without it;
+- a behaviour change that compiles unchanged (a value a crate starts to refuse, a check it starts to make, an obligation it puts on the application) gets a test and a line in the documentation of the functions it reaches;
+- a change with no effect on a caller is still listed, with the reason.
+
+The PR description carries that list, one entry per change, so the human can see nothing was skipped.
+
+Following a release in full does not make this repository more than bindings. Whenever a release leaves the application with something to get right (an order of calls, a check to make before a call, a value to keep in step with the crate), document it on the functions involved, as the crate documents it. Do not add code that makes the check on the application's behalf, and do not fill in what the crate lacks: an application written in Python, C++ or Go is trusted with what one written in Rust is trusted with, and what is missing from a crate is a `stratum` issue.
 
 ## The exported API
 

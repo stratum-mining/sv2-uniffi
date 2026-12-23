@@ -1,3 +1,10 @@
+mod bip141;
+mod client;
+mod constants;
 mod extranonce;
+mod merkle_root;
+mod outputs;
 mod server;
+mod target;
 mod txout;
+mod vardiff;

@@ -21,7 +21,7 @@ func TestExtranonceAllocator(t *testing.T) {
 
 	totalExtranonceLen := uint32(len(localPrefixBytes)) + localIndexBytes + clientSearchBytes
 
-	allocator, err := sv2.NewSv2ExtranonceAllocator(localPrefixBytes, totalExtranonceLen, maxChannels)
+	allocator, err := sv2.NewSv2ExtranonceAllocator(localPrefixBytes, totalExtranonceLen, maxChannels, 0, testSeed(t))
 	if err != nil {
 		t.Fatalf("NewSv2ExtranonceAllocator failed: %v", err)
 	}
@@ -109,9 +109,9 @@ func TestExtranonceAllocator(t *testing.T) {
 	}
 }
 
-func TestChannelSlotRetainedUntilDestroy(t *testing.T) {
-	// Capacity of 1 channel verifies deterministic slot retention until explicit Destroy().
-	allocator, err := sv2.NewSv2ExtranonceAllocator([]byte{0xaa}, 22, 1)
+func TestChannelSlotReleasedOnceItsPrevHashesAreForgotten(t *testing.T) {
+	// Capacity of 1 channel: a second allocation succeeds only once the slot is released.
+	allocator, err := sv2.NewSv2ExtranonceAllocator([]byte{0xaa}, 22, 1, 0, testSeed(t))
 	if err != nil {
 		t.Fatalf("NewSv2ExtranonceAllocator failed: %v", err)
 	}
@@ -135,6 +135,7 @@ func TestChannelSlotRetainedUntilDestroy(t *testing.T) {
 		1,
 		1.0,
 		"pool",
+		nil,
 	)
 	if err != nil {
 		t.Fatalf("NewSv2ExtendedChannelServer failed: %v", err)
@@ -153,15 +154,143 @@ func TestChannelSlotRetainedUntilDestroy(t *testing.T) {
 	}
 	runtime.KeepAlive(channel)
 
-	// Calling Destroy() deterministically releases the slot immediately without waiting for Go GC.
+	// Destroy() drops the channel's prefix without waiting for Go GC, but its slot stays
+	// reserved: shares may have been accepted on it under the prev_hashes still tracked.
 	channel.Destroy()
 	if got, err := allocator.AllocatedCount(); err != nil || got != 0 {
 		t.Fatalf("AllocatedCount() after channel.Destroy() = (%d, %v), want (0, nil)", got, err)
 	}
+	if _, err := allocator.AllocateExtended(20); !errors.Is(err, sv2.ErrSv2ExtranonceAllocatorErrorCapacityExhausted) {
+		t.Fatalf("expected CapacityExhausted while the slot is reserved, got %v", err)
+	}
+	if got, err := allocator.ReservedCount(); err != nil || got != 1 {
+		t.Fatalf("ReservedCount() after channel.Destroy() = (%d, %v), want (1, nil)", got, err)
+	}
 
+	// The first prev_hash told is the one the prefix was dropped under, and the allocator
+	// tracks it for as long as it is the current one or one of the 3 left before it.
+	for i := byte(1); i <= 4; i++ {
+		if err := allocator.SetPrevHash(repeatedByte(i, 32)); err != nil {
+			t.Fatalf("SetPrevHash failed: %v", err)
+		}
+		if got, err := allocator.ReservedCount(); err != nil || got != 1 {
+			t.Fatalf("ReservedCount() after prev_hash %d = (%d, %v), want (1, nil)", i, got, err)
+		}
+		if _, err := allocator.AllocateExtended(20); !errors.Is(err, sv2.ErrSv2ExtranonceAllocatorErrorCapacityExhausted) {
+			t.Fatalf("expected CapacityExhausted after prev_hash %d, got %v", i, err)
+		}
+	}
+	if err := allocator.SetPrevHash(repeatedByte(5, 32)); err != nil {
+		t.Fatalf("SetPrevHash failed: %v", err)
+	}
+	if got, err := allocator.ReservedCount(); err != nil || got != 0 {
+		t.Fatalf("ReservedCount() after prev_hash 5 = (%d, %v), want (0, nil)", got, err)
+	}
 	reallocated, err := allocator.AllocateExtended(20)
 	if err != nil {
-		t.Fatalf("reallocation after channel.Destroy() failed: %v", err)
+		t.Fatalf("AllocateExtended after the slot was released failed: %v", err)
 	}
 	reallocated.Destroy()
+
+	if err := allocator.SetPrevHash([]byte{0x00}); !errors.Is(err, sv2.ErrSv2ExtranonceAllocatorErrorInvalidPrevHash) {
+		t.Fatalf("expected InvalidPrevHash for a short prev_hash, got %v", err)
+	}
+}
+
+func TestAllocatorRandomBytesAndUpstreamPrefix(t *testing.T) {
+	allocator, err := sv2.NewSv2ExtranonceAllocator([]byte{0xaa}, 12, 256, 2, testSeed(t))
+	if err != nil {
+		t.Fatalf("NewSv2ExtranonceAllocator failed: %v", err)
+	}
+	defer allocator.Destroy()
+
+	if got, err := allocator.RandomLen(); err != nil || got != 2 {
+		t.Fatalf("RandomLen() = (%d, %v), want (2, nil)", got, err)
+	}
+	indexLen, err := allocator.LocalIndexLen()
+	if err != nil {
+		t.Fatalf("LocalIndexLen failed: %v", err)
+	}
+	if got, err := allocator.FullPrefixLen(); err != nil || got != 1+indexLen+2 {
+		t.Fatalf("FullPrefixLen() = (%d, %v), want (%d, nil)", got, err, 1+indexLen+2)
+	}
+
+	// The upstream's bytes go in front of the local layout, which keeps its sizes.
+	rollable, err := allocator.RollableExtranonceSize()
+	if err != nil {
+		t.Fatalf("RollableExtranonceSize failed: %v", err)
+	}
+	before, err := allocator.AllocateStandard()
+	if err != nil {
+		t.Fatalf("AllocateStandard failed: %v", err)
+	}
+	defer before.Destroy()
+	if got, err := before.UpstreamPrefixLen(); err != nil || got != 0 {
+		t.Fatalf("UpstreamPrefixLen() of a prefix with no upstream = (%d, %v), want (0, nil)", got, err)
+	}
+	if err := allocator.SetUpstreamPrefix([]byte{0x01, 0x02}); err != nil {
+		t.Fatalf("SetUpstreamPrefix failed: %v", err)
+	}
+	if got, err := allocator.UpstreamPrefix(); err != nil || !bytes.Equal(got, []byte{0x01, 0x02}) {
+		t.Fatalf("UpstreamPrefix() = (%x, %v), want 0102", got, err)
+	}
+	if got, err := allocator.LocalPrefix(); err != nil || !bytes.Equal(got, []byte{0xaa}) {
+		t.Fatalf("LocalPrefix() = (%x, %v), want aa", got, err)
+	}
+	if got, err := allocator.TotalExtranonceLen(); err != nil || got != 14 {
+		t.Fatalf("TotalExtranonceLen() = (%d, %v), want (14, nil)", got, err)
+	}
+	if got, err := allocator.RollableExtranonceSize(); err != nil || got != rollable {
+		t.Fatalf("RollableExtranonceSize() = (%d, %v), want (%d, nil)", got, err, rollable)
+	}
+	prefix, err := allocator.AllocateStandard()
+	if err != nil {
+		t.Fatalf("AllocateStandard failed: %v", err)
+	}
+	defer prefix.Destroy()
+	if got, err := prefix.AsBytes(); err != nil || !bytes.HasPrefix(got, []byte{0x01, 0x02}) {
+		t.Fatalf("prefix = (%x, %v), want the upstream prefix first", got, err)
+	}
+	if err := allocator.SetUpstreamPrefix(repeatedByte(0x00, 32)); !errors.Is(err, sv2.ErrSv2ExtranonceAllocatorErrorExceedsMaxLength) {
+		t.Fatalf("expected ExceedsMaxLength for an upstream prefix past 32 bytes, got %v", err)
+	}
+	if got, err := allocator.TotalExtranonceLen(); err != nil || got != 14 {
+		t.Fatalf("TotalExtranonceLen() after a refused upstream prefix = (%d, %v), want (14, nil)", got, err)
+	}
+}
+
+func TestAllocatorBelowAnUpstream(t *testing.T) {
+	// An allocator below an upstream starts every prefix with the upstream's bytes.
+	below, err := sv2.Sv2ExtranonceAllocatorFromUpstreamPrefix([]byte{0x01, 0x02, 0x03}, []byte{0xbb}, 16, 256, 0, testSeed(t))
+	if err != nil {
+		t.Fatalf("Sv2ExtranonceAllocatorFromUpstreamPrefix failed: %v", err)
+	}
+	defer below.Destroy()
+	if got, err := below.UpstreamPrefix(); err != nil || !bytes.Equal(got, []byte{0x01, 0x02, 0x03}) {
+		t.Fatalf("UpstreamPrefix() = (%x, %v), want 010203", got, err)
+	}
+	if got, err := below.UpstreamPrefixLen(); err != nil || got != 3 {
+		t.Fatalf("UpstreamPrefixLen() = (%d, %v), want (3, nil)", got, err)
+	}
+	if got, err := below.LocalPrefix(); err != nil || !bytes.Equal(got, []byte{0xbb}) {
+		t.Fatalf("LocalPrefix() = (%x, %v), want bb", got, err)
+	}
+	prefix, err := below.AllocateExtended(4)
+	if err != nil {
+		t.Fatalf("AllocateExtended failed: %v", err)
+	}
+	defer prefix.Destroy()
+	if got, err := prefix.AsBytes(); err != nil || !bytes.HasPrefix(got, []byte{0x01, 0x02, 0x03, 0xbb}) {
+		t.Fatalf("prefix = (%x, %v), want it to start with 010203bb", got, err)
+	}
+	if got, err := prefix.UpstreamPrefixLen(); err != nil || got != 3 {
+		t.Fatalf("prefix.UpstreamPrefixLen() = (%d, %v), want (3, nil)", got, err)
+	}
+}
+
+func TestAllocatorSeed(t *testing.T) {
+	// The seed is 16 bytes.
+	if _, err := sv2.NewSv2ExtranonceAllocator([]byte{0xaa}, 12, 1, 2, []byte{0x01, 0x02}); !errors.Is(err, sv2.ErrSv2ExtranonceAllocatorErrorInvalidSeed) {
+		t.Fatalf("expected InvalidSeed for a seed of 2 bytes, got %v", err)
+	}
 }

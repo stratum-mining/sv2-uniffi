@@ -22,6 +22,9 @@ This library should compile with any combination of features with Rust 1.82.0.
 
 ## Roadmap
 
-- [x] Sv2 Codec with Noise Encryption
-- [x] Interfaces for all Sv2 messages
-- [x] Interfaces for Sv2 Channels (Extended, Standard and Group)
+- [x] Sv2 Codec, with Noise Encryption and without
+- [x] Interfaces for all Sv2 messages, with the constants and helpers of their crates
+- [x] Interfaces for Sv2 Channels (Extended, Standard and Group), on the server and on the client side
+- [x] The extranonce allocator, the job factory, vardiff and the utilities of `channels_sv2`
+
+[`api-coverage.txt`](api-coverage.txt) says what the bindings do with each public item of `codec_sv2`, `channels_sv2`, the four subprotocol message crates and `extensions_sv2`.

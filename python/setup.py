@@ -9,7 +9,7 @@ Python bindings for [Stratum V2 Reference Implementation](https://github.com/str
 
 setup(
     name="sv2python",
-    version="0.1.0",
+    version="0.2.0",
     description="Python bindings for Stratum v2 Reference Implementation",
     long_description=LONG_DESCRIPTION,
     long_description_content_type="text/markdown",

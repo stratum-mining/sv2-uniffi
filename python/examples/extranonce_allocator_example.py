@@ -11,6 +11,7 @@ A Mining Server should use a single Sv2ExtranonceAllocator for both Standard and
 Channels. This keeps standard and extended channel prefixes in one allocation namespace.
 """
 
+import os
 from sv2 import Sv2ExtranonceAllocator, sv2_extranonce_bytes_needed
 
 
@@ -38,6 +39,8 @@ class MiningServer:
             local_prefix_bytes=local_prefix_bytes,
             total_extranonce_len=FULL_EXTRANONCE_SIZE,
             max_channels=POOL_MAX_CHANNELS,
+            random_len=0,
+            seed=os.urandom(16),
         )
 
 

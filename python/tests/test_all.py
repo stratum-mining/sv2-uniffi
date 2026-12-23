@@ -14,6 +14,13 @@ from test_extended_channel_server import test_extended_channel_server
 from test_examples import test_examples
 from test_extranonce_allocator import test_extranonce_allocator
 from test_share_accounting import test_share_accounting
+from test_certificates import test_certificates
+from test_server_channels import test_server_channels
+from test_share_validation import test_share_validation
+from test_client_channels import test_client_channels
+from test_job_factory import test_job_factory
+from test_channel_utilities import test_channel_utilities
+from test_message_utilities import test_message_utilities
 
 def run_all_tests():
     """Run all tests and report results."""
@@ -56,8 +63,36 @@ def run_all_tests():
     print("\n8. Share Accounting Test:")
     results.append(test_share_accounting())
 
-    # Test 9: Self-contained Python examples
-    print("\n9. Example Smoke Tests:")
+    # Test 9: Certificates
+    print("\n9. Certificate Test:")
+    results.append(test_certificates())
+
+    # Test 10: Server channels
+    print("\n10. Server Channels Test:")
+    results.append(test_server_channels())
+
+    # Test 11: Share validation
+    print("\n11. Share Validation Test:")
+    results.append(test_share_validation())
+
+    # Test 12: Client channels
+    print("\n12. Client Channels Test:")
+    results.append(test_client_channels())
+
+    # Test 13: Job factory
+    print("\n13. Job Factory Test:")
+    results.append(test_job_factory())
+
+    # Test 14: Channel utilities
+    print("\n14. Channel Utilities Test:")
+    results.append(test_channel_utilities())
+
+    # Test 15: Message utilities
+    print("\n15. Message Utilities Test:")
+    results.append(test_message_utilities())
+
+    # Test 16: Self-contained Python examples
+    print("\n16. Example Smoke Tests:")
     results.append(test_examples())
     
     # Summary

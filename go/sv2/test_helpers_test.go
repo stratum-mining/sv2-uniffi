@@ -2,8 +2,10 @@ package sv2_test
 
 import (
 	"bytes"
+	"crypto/rand"
 	"errors"
 	"fmt"
+	"reflect"
 	"testing"
 
 	"github.com/stratum-mining/sv2-uniffi/go/sv2"
@@ -13,6 +15,16 @@ const (
 	satsAvailableInTemplate = uint64(5_000_000_000)
 	clientSearchSpaceBytes  = uint16(20)
 )
+
+// testSeed draws the 16 bytes an extranonce allocator derives its prefixes from.
+func testSeed(t *testing.T) []byte {
+	t.Helper()
+	seed := make([]byte, 16)
+	if _, err := rand.Read(seed); err != nil {
+		t.Fatalf("rand.Read failed: %v", err)
+	}
+	return seed
+}
 
 func repeatedByte(b byte, count int) []byte {
 	return bytes.Repeat([]byte{b}, count)
@@ -58,10 +70,10 @@ func completeHandshake(t *testing.T) *completedHandshake {
 		t.Fatalf("Sv2CodecStateNewInitiator failed: %v", err)
 	}
 
-	responder, err := sv2.Sv2CodecStateNewResponder(authorityPublicKey(), authorityPrivateKey(), 86400)
+	responder, err := sv2.Sv2CodecStateNewResponderWithAuthority(authorityPrivateKey(), 86400)
 	if err != nil {
 		initiator.Destroy()
-		t.Fatalf("Sv2CodecStateNewResponder failed: %v", err)
+		t.Fatalf("Sv2CodecStateNewResponderWithAuthority failed: %v", err)
 	}
 
 	step0Frame, err := initiator.Step0()
@@ -84,7 +96,7 @@ func completeHandshake(t *testing.T) *completedHandshake {
 		t.Fatal("handshake Step1 returned an empty frame")
 	}
 
-	if err := initiator.Step2(step1Frame); err != nil {
+	if _, err := initiator.Step2(step1Frame); err != nil {
 		initiator.Destroy()
 		responder.Destroy()
 		t.Fatalf("Step2 failed: %v", err)
@@ -292,11 +304,11 @@ func makeTxOutput() sv2.TxOutput {
 
 func makeSetNewPrevHash(ntime uint32) sv2.SetNewPrevHashTemplateDistribution {
 	return sv2.SetNewPrevHashTemplateDistribution{
-		TemplateId:      1,
-		PrevHash:        prevHashBytes(),
-		HeaderTimestamp: ntime,
-		Nbits:           503543726,
-		Target:          targetBytes(),
+		TemplateId: 1,
+		PrevHash:   prevHashBytes(),
+		NtimeStart: ntime,
+		Nbits:      503543726,
+		Target:     targetBytes(),
 	}
 }
 
@@ -307,7 +319,7 @@ func makeSetCustomMiningJob(ntime uint32) sv2.SetCustomMiningJob {
 		MiningJobToken:           []byte{},
 		Version:                  536870912,
 		PrevHash:                 prevHashBytes(),
-		MinNtime:                 ntime,
+		NtimeStart:               ntime,
 		Nbits:                    503543726,
 		CoinbaseTxVersion:        2,
 		CoinbasePrefix:           repeatedByte(0x00, 32),
@@ -316,4 +328,42 @@ func makeSetCustomMiningJob(ntime uint32) sv2.SetCustomMiningJob {
 		CoinbaseTxLocktime:       0,
 		MerklePath:               [][]byte{},
 	}
+}
+
+// some unwraps an optional object a call returned, and fails the call when there is none.
+func some[T any](object **T, err error) (*T, error) {
+	if err != nil {
+		return nil, err
+	}
+	if object == nil {
+		return nil, errors.New("no object returned")
+	}
+	return *object, nil
+}
+
+// variantOf returns the variant V of the error enum behind err, or nil.
+func variantOf[V any](err error) *V {
+	for ; err != nil; err = errors.Unwrap(err) {
+		if variant, ok := any(err).(*V); ok {
+			return variant
+		}
+	}
+	return nil
+}
+
+// hasErrorCode reports whether err is the variant V and carries errorCode in its ErrorCode
+// field.
+func hasErrorCode[V any](err error, errorCode string) bool {
+	variant := variantOf[V](err)
+	return variant != nil && reflect.ValueOf(*variant).FieldByName("ErrorCode").String() == errorCode
+}
+
+// wrapsError reports whether err is the variant V and the error in its Error_ field is inner.
+func wrapsError[V any](err error, inner error) bool {
+	variant := variantOf[V](err)
+	if variant == nil {
+		return false
+	}
+	wrapped, _ := reflect.ValueOf(*variant).FieldByName("Error_").Interface().(error)
+	return errors.Is(wrapped, inner)
 }

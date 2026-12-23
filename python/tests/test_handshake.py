@@ -27,9 +27,8 @@ def test_handshake():
         
         # Create initiator and responder
         initiator = Sv2CodecState.new_initiator(authority_pub_key)
-        responder = Sv2CodecState.new_responder(
-            authority_pub_key, 
-            authority_priv_key, 
+        responder = Sv2CodecState.new_responder_with_authority(
+            authority_priv_key,
             86400  # 24 hours cert validity
         )
         

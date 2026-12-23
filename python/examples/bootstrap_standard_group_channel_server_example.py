@@ -23,6 +23,7 @@ under your own architecture.
 
 """
 
+import os
 from sv2 import (
     Sv2StandardChannelServer,
     Sv2GroupChannelServer,
@@ -94,11 +95,16 @@ class MiningServerContext:
             local_prefix_bytes=static_prefix,
             total_extranonce_len=FULL_EXTRANONCE_SIZE,
             max_channels=POOL_MAX_CHANNELS,
+            random_len=0,
+            seed=os.urandom(16),
         )
         # we're setting one on this constructor, but these are continuously cached as they are sent from the Template Provider
         self.cached_future_template = cached_future_template
         # we're setting one on this constructor, but these are continuously cached as they are sent from the Template Provider
         self.cached_set_new_prev_hash_tdp = cached_set_new_prev_hash_tdp
+        # every prev_hash the channels are put on is reported to the allocator, which keeps the
+        # prefixes of closed channels reserved until enough newer ones have been reported
+        self.extranonce_allocator.set_prev_hash(cached_set_new_prev_hash_tdp.prev_hash)
         # this should be defined as pool policy
         self.version_rolling_allowed = version_rolling_allowed
         # this should be defined as pool policy, which will determine the difficulty of valid shares based on the advertised nominal hashrate
@@ -154,6 +160,7 @@ class ConnectionContext:
             self.group_channel = Sv2GroupChannelServer(
                 group_channel_id=next(self.channel_id_factory),
                 full_extranonce_size=FULL_EXTRANONCE_SIZE,
+                version_rolling_allowed=mining_server_context.version_rolling_allowed,
                 pool_tag_string=mining_server_context.pool_tag_string,
             )
 
@@ -214,14 +221,11 @@ def bootstrap_standard_channel_server(
             share_batch_size=mining_server_context.share_batch_size,
             expected_share_per_minute=mining_server_context.expected_share_per_minute,
             pool_tag_string=mining_server_context.pool_tag_string,
+            max_past_jobs=None,
         )
     except Exception as e:
-        error_type = type(e).__name__
-
-        if "InvalidNominalHashrate" in error_type:
-            error_code = "invalid-nominal-hashrate"
-        if "FailedToCreateStandardChannel" in error_type:
-            error_code = "other-error"
+        # an error that answers the request carries the error code to send
+        error_code = getattr(e, "error_code", "other-error")
 
         return [
             [],
@@ -304,7 +308,7 @@ def bootstrap_standard_channel_server(
         channel_id=new_standard_channel.get_channel_id(),  # it's important that the channel_id is the same as the one sent in the future job
         job_id=future_standard_job_id,  # it's important that the job_id is the same as the one sent in the future job
         prev_hash=mining_server_context.cached_set_new_prev_hash_tdp.prev_hash,
-        min_ntime=mining_server_context.cached_set_new_prev_hash_tdp.header_timestamp,
+        ntime_start=mining_server_context.cached_set_new_prev_hash_tdp.ntime_start,
         nbits=mining_server_context.cached_set_new_prev_hash_tdp.nbits,
     )
 
@@ -375,7 +379,7 @@ def main():
             prev_hash=bytes.fromhex(
                 "809F529E2C93330426149012CB31AB5A83D5E59F7D089EE41DCD9F4174010000"
             ),
-            header_timestamp=1754401525,
+            ntime_start=1754401525,
             nbits=503543726,
             target=bytes.fromhex(
                 "000000000000000000000000000000000000000000000000000000AE77030000"

@@ -35,7 +35,9 @@ int main() {
         const auto allocator = sv2::Sv2ExtranonceAllocator::init(
             std::vector<uint8_t>{0xff},
             10,
-            256
+            256,
+            0,
+            sv2cpp::test::random_seed()
         );
         require(allocator != nullptr, "Sv2ExtranonceAllocator::init returned null");
 

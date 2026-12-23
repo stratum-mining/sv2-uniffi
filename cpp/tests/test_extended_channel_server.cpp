@@ -83,7 +83,7 @@ sv2::SetNewPrevHashTemplateDistribution make_set_new_prev_hash(uint32_t ntime) {
     return sv2::SetNewPrevHashTemplateDistribution{
         .template_id = 1,
         .prev_hash = prev_hash_bytes(),
-        .header_timestamp = ntime,
+        .ntime_start = ntime,
         .nbits = 503543726,
         .target = target_bytes(),
     };
@@ -96,7 +96,7 @@ sv2::SetCustomMiningJob make_set_custom_mining_job(uint32_t ntime) {
         .mining_job_token = {},
         .version = 536870912,
         .prev_hash = prev_hash_bytes(),
-        .min_ntime = ntime,
+        .ntime_start = ntime,
         .nbits = 503543726,
         .coinbase_tx_version = 2,
         .coinbase_prefix = sv2cpp::test::repeated_byte(0x00, 32),
@@ -116,7 +116,9 @@ int main() {
         auto extranonce_allocator = sv2::Sv2ExtranonceAllocator::init(
             std::vector<uint8_t>{0xff},
             22,
-            256
+            256,
+            0,
+            sv2cpp::test::random_seed()
         );
         require(extranonce_allocator != nullptr, "extranonce allocator is null");
 
@@ -135,7 +137,8 @@ int main() {
             CLIENT_SEARCH_SPACE_BYTES,
             1,
             1.0F,
-            "test"
+            "test",
+            std::nullopt
         );
         require(extended_channel != nullptr, "extended channel server is null");
 
@@ -214,7 +217,7 @@ int main() {
             "target was not updated after hashrate change"
         );
 
-        extended_channel->on_set_custom_mining_job(
+        const auto custom_job_id = extended_channel->on_set_custom_mining_job(
             make_set_custom_mining_job(ntime)
         );
 
@@ -223,6 +226,11 @@ int main() {
         require(
             active_job->get_job_id() != cached_job_id,
             "active job was not updated by custom mining job"
+        );
+        require_eq(
+            active_job->get_job_id(),
+            custom_job_id,
+            "on_set_custom_mining_job did not return the id of the job it installed"
         );
     });
 }

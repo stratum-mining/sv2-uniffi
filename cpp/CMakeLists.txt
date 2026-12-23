@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.20)
 
 project(
   sv2cpp
-  VERSION 0.1.0
+  VERSION 0.2.0
   DESCRIPTION "C++ bindings, tests, and examples for sv2-uniffi"
   LANGUAGES CXX
 )

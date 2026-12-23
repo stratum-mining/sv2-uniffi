@@ -64,11 +64,17 @@ go run ./examples/client
 
 Both take `-addr host:port` and default to `127.0.0.1:34254`.
 
+`examples/client_channel` is self-contained: a client channel receives a job and validates its shares against a server channel in the same process.
+
+```shell
+go run ./examples/client_channel
+```
+
 ## Resource cleanup
 
-Every object of the bindings (`Sv2CodecState`, `Sv2Encoder`, `Sv2Decoder`, `Sv2ExtranonceAllocator`, `Sv2ExtranoncePrefix`, `Sv2ExtendedChannelServer`, `Sv2StandardChannelServer`, `Sv2GroupChannelServer`, `ShareAccounting`, `Sv2ExtendedJob`, `Sv2StandardJob`) owns memory on the Rust side. Each has a `Destroy()` method that releases it and can be called more than once, and a finalizer that releases it when the Go garbage collector gets to the object.
+Every object of the bindings (`Sv2CodecState`, `Sv2Encoder`, `Sv2Decoder`, `Sv2PlainEncoder`, `Sv2PlainDecoder`, `Sv2ExtranonceAllocator`, `Sv2ExtranoncePrefix`, `Sv2ExtendedChannelServer`, `Sv2StandardChannelServer`, `Sv2GroupChannelServer`, `Sv2ExtendedChannelClient`, `Sv2StandardChannelClient`, `Sv2GroupChannelClient`, `ShareAccounting`, `Sv2ClientShareAccounting`, `Sv2ExtendedJob`, `Sv2StandardJob`, `Sv2JobFactory`, `Sv2VardiffState`) owns memory on the Rust side. Each has a `Destroy()` method that releases it and can be called more than once, and a finalizer that releases it when the Go garbage collector gets to the object.
 
 In a long-running server, call `Destroy()` rather than waiting for the garbage collector:
 
 - **Short-lived objects** (extranonce prefixes, jobs, share accounting snapshots, codec objects): `defer obj.Destroy()` right after creating them. Destroying an `Sv2ExtranoncePrefix` after a channel constructor has consumed it is safe.
-- **Closed server channels:** destroying a channel returns its extranonce prefix to the `Sv2ExtranonceAllocator` at once, while the hashes of accepted shares are kept per channel. Keep a closed channel until the next chain tip before destroying it, so that a new channel cannot get the same prefix under the same tip. This goes away with `channels_sv2` 10 ([stratum#2515](https://github.com/stratum-mining/stratum/issues/2515)).
+- **Closed server channels:** destroying a channel drops its extranonce prefix, which the `Sv2ExtranonceAllocator` keeps reserved until it has been told enough new `prev_hash`es through `SetPrevHash`. Call `SetPrevHash` with every `prev_hash` the channels are put on, or the allocator runs out of prefixes.
