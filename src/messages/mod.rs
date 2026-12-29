@@ -218,6 +218,320 @@ pub enum Sv2Message {
     },
 }
 
+/// Convert a `SubmitSharesStandard` record to the crate's message.
+pub(crate) fn submit_shares_standard_to_inner(
+    submit_shares_standard: SubmitSharesStandard,
+) -> InnerSubmitSharesStandard {
+    InnerSubmitSharesStandard {
+        channel_id: submit_shares_standard.channel_id,
+        sequence_number: submit_shares_standard.sequence_number,
+        job_id: submit_shares_standard.job_id,
+        nonce: submit_shares_standard.nonce,
+        ntime: submit_shares_standard.ntime,
+        version: submit_shares_standard.version,
+    }
+}
+
+/// Convert a `SubmitSharesExtended` record to the crate's message.
+pub(crate) fn submit_shares_extended_to_inner(
+    submit_shares_extended: SubmitSharesExtended,
+) -> Result<InnerSubmitSharesExtended, Sv2MessageError> {
+    Ok(InnerSubmitSharesExtended {
+        channel_id: submit_shares_extended.channel_id,
+        sequence_number: submit_shares_extended.sequence_number,
+        job_id: submit_shares_extended.job_id,
+        nonce: submit_shares_extended.nonce,
+        ntime: submit_shares_extended.ntime,
+        version: submit_shares_extended.version,
+        extranonce: submit_shares_extended
+            .extranonce
+            .try_into()
+            .map_err(|_| Sv2MessageError::FailedToSerializeByteArray)?,
+    })
+}
+
+/// Convert a `NewMiningJob` record to the crate's message.
+pub(crate) fn new_mining_job_to_inner(
+    new_mining_job: NewMiningJob,
+) -> Result<InnerNewMiningJob, Sv2MessageError> {
+    let ntime_start = Sv2OptionOwned::new(new_mining_job.ntime_start);
+    Ok(InnerNewMiningJob {
+        channel_id: new_mining_job.channel_id,
+        job_id: new_mining_job.job_id,
+        ntime_start,
+        version: new_mining_job.version,
+        merkle_root: new_mining_job
+            .merkle_root
+            .try_into()
+            .map_err(|_| Sv2MessageError::FailedToSerializeByteArray)?,
+    })
+}
+
+/// Convert the crate's `NewMiningJob` to the record.
+pub(crate) fn new_mining_job_from_inner(inner_new_mining_job: &InnerNewMiningJob) -> NewMiningJob {
+    let merkle_root = inner_new_mining_job.merkle_root.as_bytes().to_vec();
+    let ntime_start = inner_new_mining_job.ntime_start.clone().into_inner();
+    NewMiningJob {
+        channel_id: inner_new_mining_job.channel_id,
+        job_id: inner_new_mining_job.job_id,
+        ntime_start,
+        version: inner_new_mining_job.version,
+        merkle_root,
+    }
+}
+
+/// Convert a `NewExtendedMiningJob` record to the crate's message.
+pub(crate) fn new_extended_mining_job_to_inner(
+    new_extended_mining_job: NewExtendedMiningJob,
+) -> Result<InnerNewExtendedMiningJob, Sv2MessageError> {
+    let merkle_path: Vec<_> = new_extended_mining_job
+        .merkle_path
+        .into_iter()
+        .map(|path| {
+            path.try_into()
+                .map_err(|_| Sv2MessageError::FailedToSerializeByteArray)
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let merkle_path = merkle_path
+        .try_into()
+        .map_err(|_| Sv2MessageError::FailedToSerializeByteArray)?;
+
+    Ok(InnerNewExtendedMiningJob {
+        channel_id: new_extended_mining_job.channel_id,
+        job_id: new_extended_mining_job.job_id,
+        ntime_start: Sv2OptionOwned::new(new_extended_mining_job.ntime_start),
+        version: new_extended_mining_job.version,
+        version_rolling_allowed: new_extended_mining_job.version_rolling_allowed,
+        merkle_path,
+        coinbase_tx_prefix: new_extended_mining_job
+            .coinbase_tx_prefix
+            .try_into()
+            .map_err(|_| Sv2MessageError::FailedToSerializeByteArray)?,
+        coinbase_tx_suffix: new_extended_mining_job
+            .coinbase_tx_suffix
+            .try_into()
+            .map_err(|_| Sv2MessageError::FailedToSerializeByteArray)?,
+    })
+}
+
+/// Convert the crate's `NewExtendedMiningJob` to the record.
+pub(crate) fn new_extended_mining_job_from_inner(
+    inner_new_extended_mining_job: &InnerNewExtendedMiningJob,
+) -> NewExtendedMiningJob {
+    let merkle_path = inner_new_extended_mining_job
+        .merkle_path
+        .clone()
+        .into_inner()
+        .iter()
+        .map(|path| path.as_bytes().to_vec())
+        .collect();
+    let ntime_start = inner_new_extended_mining_job
+        .ntime_start
+        .clone()
+        .into_inner();
+
+    NewExtendedMiningJob {
+        channel_id: inner_new_extended_mining_job.channel_id,
+        job_id: inner_new_extended_mining_job.job_id,
+        ntime_start,
+        version: inner_new_extended_mining_job.version,
+        version_rolling_allowed: inner_new_extended_mining_job.version_rolling_allowed,
+        merkle_path,
+        coinbase_tx_prefix: inner_new_extended_mining_job
+            .coinbase_tx_prefix
+            .as_bytes()
+            .to_vec(),
+        coinbase_tx_suffix: inner_new_extended_mining_job
+            .coinbase_tx_suffix
+            .as_bytes()
+            .to_vec(),
+    }
+}
+
+/// Convert a `SetNewPrevHashMining` record to the crate's message.
+pub(crate) fn set_new_prev_hash_mining_to_inner(
+    set_new_prev_hash: SetNewPrevHashMining,
+) -> Result<InnerSetNewPrevHashMp, Sv2MessageError> {
+    Ok(InnerSetNewPrevHashMp {
+        channel_id: set_new_prev_hash.channel_id,
+        job_id: set_new_prev_hash.job_id,
+        prev_hash: set_new_prev_hash
+            .prev_hash
+            .try_into()
+            .map_err(|_| Sv2MessageError::FailedToSerializeByteArray)?,
+        ntime_start: set_new_prev_hash.ntime_start,
+        nbits: set_new_prev_hash.nbits,
+    })
+}
+
+/// Convert a `SetCustomMiningJob` record to the crate's message.
+pub(crate) fn set_custom_mining_job_to_inner(
+    set_custom_mining_job: SetCustomMiningJob,
+) -> Result<InnerSetCustomMiningJob, Sv2MessageError> {
+    let merkle_path: Vec<_> = set_custom_mining_job
+        .merkle_path
+        .into_iter()
+        .map(|path| {
+            path.try_into()
+                .map_err(|_| Sv2MessageError::FailedToSerializeByteArray)
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let merkle_path = merkle_path
+        .try_into()
+        .map_err(|_| Sv2MessageError::FailedToSerializeByteArray)?;
+    Ok(InnerSetCustomMiningJob {
+        channel_id: set_custom_mining_job.channel_id,
+        request_id: set_custom_mining_job.request_id,
+        token: set_custom_mining_job
+            .mining_job_token
+            .try_into()
+            .map_err(|_| Sv2MessageError::FailedToSerializeByteArray)?,
+        version: set_custom_mining_job.version,
+        prev_hash: set_custom_mining_job
+            .prev_hash
+            .try_into()
+            .map_err(|_| Sv2MessageError::FailedToSerializeByteArray)?,
+        ntime_start: set_custom_mining_job.ntime_start,
+        nbits: set_custom_mining_job.nbits,
+        coinbase_tx_version: set_custom_mining_job.coinbase_tx_version,
+        coinbase_prefix: set_custom_mining_job
+            .coinbase_prefix
+            .try_into()
+            .map_err(|_| Sv2MessageError::FailedToSerializeByteArray)?,
+        coinbase_tx_input_n_sequence: set_custom_mining_job.coinbase_tx_input_nsequence,
+        coinbase_tx_outputs: set_custom_mining_job
+            .coinbase_tx_outputs
+            .try_into()
+            .map_err(|_| Sv2MessageError::FailedToSerializeByteArray)?,
+        coinbase_tx_locktime: set_custom_mining_job.coinbase_tx_locktime,
+        merkle_path,
+    })
+}
+
+/// Convert the crate's `SetCustomMiningJob` to the record.
+pub(crate) fn set_custom_mining_job_from_inner(
+    inner_set_custom_mining_job: &InnerSetCustomMiningJob,
+) -> SetCustomMiningJob {
+    let merkle_path = inner_set_custom_mining_job
+        .merkle_path
+        .clone()
+        .into_inner()
+        .iter()
+        .map(|path| path.as_bytes().to_vec())
+        .collect();
+    SetCustomMiningJob {
+        channel_id: inner_set_custom_mining_job.channel_id,
+        request_id: inner_set_custom_mining_job.request_id,
+        mining_job_token: inner_set_custom_mining_job.token.as_bytes().to_vec(),
+        version: inner_set_custom_mining_job.version,
+        prev_hash: inner_set_custom_mining_job.prev_hash.as_bytes().to_vec(),
+        ntime_start: inner_set_custom_mining_job.ntime_start,
+        nbits: inner_set_custom_mining_job.nbits,
+        coinbase_tx_version: inner_set_custom_mining_job.coinbase_tx_version,
+        coinbase_prefix: inner_set_custom_mining_job
+            .coinbase_prefix
+            .as_bytes()
+            .to_vec(),
+        coinbase_tx_input_nsequence: inner_set_custom_mining_job.coinbase_tx_input_n_sequence,
+        coinbase_tx_outputs: inner_set_custom_mining_job
+            .coinbase_tx_outputs
+            .as_bytes()
+            .to_vec(),
+        coinbase_tx_locktime: inner_set_custom_mining_job.coinbase_tx_locktime,
+        merkle_path,
+    }
+}
+
+/// Convert a `SetCustomMiningJobSuccess` record to the crate's message.
+pub(crate) fn set_custom_mining_job_success_to_inner(
+    set_custom_mining_job_success: SetCustomMiningJobSuccess,
+) -> InnerSetCustomMiningJobSuccess {
+    InnerSetCustomMiningJobSuccess {
+        channel_id: set_custom_mining_job_success.channel_id,
+        request_id: set_custom_mining_job_success.request_id,
+        job_id: set_custom_mining_job_success.job_id,
+    }
+}
+
+/// Convert a `NewTemplate` record to the crate's message.
+pub(crate) fn new_template_to_inner(
+    new_template: NewTemplate,
+) -> Result<InnerNewTemplate, Sv2MessageError> {
+    let merkle_path: Vec<_> = new_template
+        .merkle_path
+        .into_iter()
+        .map(|path| {
+            path.try_into()
+                .map_err(|_| Sv2MessageError::FailedToSerializeByteArray)
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let merkle_path = merkle_path
+        .try_into()
+        .map_err(|_| Sv2MessageError::FailedToSerializeByteArray)?;
+    Ok(InnerNewTemplate {
+        template_id: new_template.template_id,
+        future_template: new_template.future_template,
+        version: new_template.version,
+        coinbase_tx_version: new_template.coinbase_tx_version,
+        coinbase_prefix: new_template
+            .coinbase_prefix
+            .try_into()
+            .map_err(|_| Sv2MessageError::FailedToSerializeByteArray)?,
+        coinbase_tx_input_sequence: new_template.coinbase_tx_input_sequence,
+        coinbase_tx_value_remaining: new_template.coinbase_tx_value_remaining,
+        coinbase_tx_outputs_count: new_template.coinbase_tx_outputs_count,
+        coinbase_tx_outputs: new_template
+            .coinbase_tx_outputs
+            .try_into()
+            .map_err(|_| Sv2MessageError::FailedToSerializeByteArray)?,
+        coinbase_tx_locktime: new_template.coinbase_tx_locktime,
+        merkle_path,
+    })
+}
+
+/// Convert the crate's `NewTemplate` to the record.
+pub(crate) fn new_template_from_inner(inner_new_template: &InnerNewTemplate) -> NewTemplate {
+    let merkle_path = inner_new_template
+        .merkle_path
+        .clone()
+        .into_inner()
+        .iter()
+        .map(|path| path.as_bytes().to_vec())
+        .collect();
+    NewTemplate {
+        template_id: inner_new_template.template_id,
+        future_template: inner_new_template.future_template,
+        version: inner_new_template.version,
+        coinbase_tx_version: inner_new_template.coinbase_tx_version,
+        coinbase_prefix: inner_new_template.coinbase_prefix.as_bytes().to_vec(),
+        coinbase_tx_input_sequence: inner_new_template.coinbase_tx_input_sequence,
+        coinbase_tx_value_remaining: inner_new_template.coinbase_tx_value_remaining,
+        coinbase_tx_outputs_count: inner_new_template.coinbase_tx_outputs_count,
+        coinbase_tx_outputs: inner_new_template.coinbase_tx_outputs.as_bytes().to_vec(),
+        coinbase_tx_locktime: inner_new_template.coinbase_tx_locktime,
+        merkle_path,
+    }
+}
+
+/// Convert a `SetNewPrevHashTemplateDistribution` record to the crate's message.
+pub(crate) fn set_new_prev_hash_template_distribution_to_inner(
+    set_new_prev_hash_template_distribution: SetNewPrevHashTemplateDistribution,
+) -> Result<InnerSetNewPrevHashTemplateDistribution, Sv2MessageError> {
+    Ok(InnerSetNewPrevHashTemplateDistribution {
+        template_id: set_new_prev_hash_template_distribution.template_id,
+        prev_hash: set_new_prev_hash_template_distribution
+            .prev_hash
+            .try_into()
+            .map_err(|_| Sv2MessageError::FailedToSerializeByteArray)?,
+        ntime_start: set_new_prev_hash_template_distribution.ntime_start,
+        n_bits: set_new_prev_hash_template_distribution.nbits,
+        target: set_new_prev_hash_template_distribution
+            .target
+            .try_into()
+            .map_err(|_| Sv2MessageError::FailedToSerializeByteArray)?,
+    })
+}
+
 /// Convert from UniFFI Sv2Message to internal InnerAnyMessage
 pub fn sv2_message_to_inner(sv2_message: Sv2Message) -> Result<InnerAnyMessage, Sv2MessageError> {
     match sv2_message {
@@ -474,42 +788,12 @@ pub fn sv2_message_to_inner(sv2_message: Sv2Message) -> Result<InnerAnyMessage, 
             ));
             Ok(inner_message)
         }
-        Sv2Message::SubmitSharesStandard {
-            message: submit_shares_standard,
-        } => {
-            let inner_submit_shares_standard = InnerSubmitSharesStandard {
-                channel_id: submit_shares_standard.channel_id,
-                sequence_number: submit_shares_standard.sequence_number,
-                job_id: submit_shares_standard.job_id,
-                nonce: submit_shares_standard.nonce,
-                ntime: submit_shares_standard.ntime,
-                version: submit_shares_standard.version,
-            };
-            let inner_message = InnerAnyMessage::Mining(InnerMiningMessages::SubmitSharesStandard(
-                inner_submit_shares_standard,
-            ));
-            Ok(inner_message)
-        }
-        Sv2Message::SubmitSharesExtended {
-            message: submit_shares_extended,
-        } => {
-            let inner_submit_shares_extended = InnerSubmitSharesExtended {
-                channel_id: submit_shares_extended.channel_id,
-                sequence_number: submit_shares_extended.sequence_number,
-                job_id: submit_shares_extended.job_id,
-                nonce: submit_shares_extended.nonce,
-                ntime: submit_shares_extended.ntime,
-                version: submit_shares_extended.version,
-                extranonce: submit_shares_extended
-                    .extranonce
-                    .try_into()
-                    .map_err(|_| Sv2MessageError::FailedToSerializeByteArray)?,
-            };
-            let inner_message = InnerAnyMessage::Mining(InnerMiningMessages::SubmitSharesExtended(
-                inner_submit_shares_extended,
-            ));
-            Ok(inner_message)
-        }
+        Sv2Message::SubmitSharesStandard { message } => Ok(InnerAnyMessage::Mining(
+            InnerMiningMessages::SubmitSharesStandard(submit_shares_standard_to_inner(message)),
+        )),
+        Sv2Message::SubmitSharesExtended { message } => Ok(InnerAnyMessage::Mining(
+            InnerMiningMessages::SubmitSharesExtended(submit_shares_extended_to_inner(message)?),
+        )),
         Sv2Message::SubmitSharesSuccess {
             message: submit_shares_success,
         } => {
@@ -540,137 +824,23 @@ pub fn sv2_message_to_inner(sv2_message: Sv2Message) -> Result<InnerAnyMessage, 
             ));
             Ok(inner_message)
         }
-        Sv2Message::NewMiningJob {
-            message: new_mining_job,
-        } => {
-            let ntime_start = Sv2OptionOwned::new(new_mining_job.ntime_start);
-            let inner_new_mining_job = InnerNewMiningJob {
-                channel_id: new_mining_job.channel_id,
-                job_id: new_mining_job.job_id,
-                ntime_start,
-                version: new_mining_job.version,
-                merkle_root: new_mining_job
-                    .merkle_root
-                    .try_into()
-                    .map_err(|_| Sv2MessageError::FailedToSerializeByteArray)?,
-            };
-            let inner_message =
-                InnerAnyMessage::Mining(InnerMiningMessages::NewMiningJob(inner_new_mining_job));
-            Ok(inner_message)
-        }
-        Sv2Message::NewExtendedMiningJob {
-            message: new_extended_mining_job,
-        } => {
-            let merkle_path: Vec<_> = new_extended_mining_job
-                .merkle_path
-                .into_iter()
-                .map(|path| {
-                    path.try_into()
-                        .map_err(|_| Sv2MessageError::FailedToSerializeByteArray)
-                })
-                .collect::<Result<Vec<_>, _>>()?;
-            let merkle_path = merkle_path
-                .try_into()
-                .map_err(|_| Sv2MessageError::FailedToSerializeByteArray)?;
-
-            let inner_new_extended_mining_job = InnerNewExtendedMiningJob {
-                channel_id: new_extended_mining_job.channel_id,
-                job_id: new_extended_mining_job.job_id,
-                ntime_start: Sv2OptionOwned::new(new_extended_mining_job.ntime_start),
-                version: new_extended_mining_job.version,
-                version_rolling_allowed: new_extended_mining_job.version_rolling_allowed,
-                merkle_path,
-                coinbase_tx_prefix: new_extended_mining_job
-                    .coinbase_tx_prefix
-                    .try_into()
-                    .map_err(|_| Sv2MessageError::FailedToSerializeByteArray)?,
-                coinbase_tx_suffix: new_extended_mining_job
-                    .coinbase_tx_suffix
-                    .try_into()
-                    .map_err(|_| Sv2MessageError::FailedToSerializeByteArray)?,
-            };
-            let inner_message = InnerAnyMessage::Mining(InnerMiningMessages::NewExtendedMiningJob(
-                inner_new_extended_mining_job,
-            ));
-            Ok(inner_message)
-        }
-        Sv2Message::SetNewPrevHashMining {
-            message: set_new_prev_hash,
-        } => {
-            let inner_set_new_prev_hash = InnerSetNewPrevHashMp {
-                channel_id: set_new_prev_hash.channel_id,
-                job_id: set_new_prev_hash.job_id,
-                prev_hash: set_new_prev_hash
-                    .prev_hash
-                    .try_into()
-                    .map_err(|_| Sv2MessageError::FailedToSerializeByteArray)?,
-                ntime_start: set_new_prev_hash.ntime_start,
-                nbits: set_new_prev_hash.nbits,
-            };
-            let inner_message = InnerAnyMessage::Mining(InnerMiningMessages::SetNewPrevHash(
-                inner_set_new_prev_hash,
-            ));
-            Ok(inner_message)
-        }
-        Sv2Message::SetCustomMiningJob {
-            message: set_custom_mining_job,
-        } => {
-            let merkle_path: Vec<_> = set_custom_mining_job
-                .merkle_path
-                .into_iter()
-                .map(|path| {
-                    path.try_into()
-                        .map_err(|_| Sv2MessageError::FailedToSerializeByteArray)
-                })
-                .collect::<Result<Vec<_>, _>>()?;
-            let merkle_path = merkle_path
-                .try_into()
-                .map_err(|_| Sv2MessageError::FailedToSerializeByteArray)?;
-            let inner_set_custom_mining_job = InnerSetCustomMiningJob {
-                channel_id: set_custom_mining_job.channel_id,
-                request_id: set_custom_mining_job.request_id,
-                token: set_custom_mining_job
-                    .mining_job_token
-                    .try_into()
-                    .map_err(|_| Sv2MessageError::FailedToSerializeByteArray)?,
-                version: set_custom_mining_job.version,
-                prev_hash: set_custom_mining_job
-                    .prev_hash
-                    .try_into()
-                    .map_err(|_| Sv2MessageError::FailedToSerializeByteArray)?,
-                ntime_start: set_custom_mining_job.ntime_start,
-                nbits: set_custom_mining_job.nbits,
-                coinbase_tx_version: set_custom_mining_job.coinbase_tx_version,
-                coinbase_prefix: set_custom_mining_job
-                    .coinbase_prefix
-                    .try_into()
-                    .map_err(|_| Sv2MessageError::FailedToSerializeByteArray)?,
-                coinbase_tx_input_n_sequence: set_custom_mining_job.coinbase_tx_input_nsequence,
-                coinbase_tx_outputs: set_custom_mining_job
-                    .coinbase_tx_outputs
-                    .try_into()
-                    .map_err(|_| Sv2MessageError::FailedToSerializeByteArray)?,
-                coinbase_tx_locktime: set_custom_mining_job.coinbase_tx_locktime,
-                merkle_path,
-            };
-            let inner_message = InnerAnyMessage::Mining(InnerMiningMessages::SetCustomMiningJob(
-                inner_set_custom_mining_job,
-            ));
-            Ok(inner_message)
-        }
-        Sv2Message::SetCustomMiningJobSuccess {
-            message: set_custom_mining_job_success,
-        } => {
-            let inner_set_custom_mining_job_success = InnerSetCustomMiningJobSuccess {
-                channel_id: set_custom_mining_job_success.channel_id,
-                request_id: set_custom_mining_job_success.request_id,
-                job_id: set_custom_mining_job_success.job_id,
-            };
-            let inner_message = InnerAnyMessage::Mining(
-                InnerMiningMessages::SetCustomMiningJobSuccess(inner_set_custom_mining_job_success),
-            );
-            Ok(inner_message)
-        }
+        Sv2Message::NewMiningJob { message } => Ok(InnerAnyMessage::Mining(
+            InnerMiningMessages::NewMiningJob(new_mining_job_to_inner(message)?),
+        )),
+        Sv2Message::NewExtendedMiningJob { message } => Ok(InnerAnyMessage::Mining(
+            InnerMiningMessages::NewExtendedMiningJob(new_extended_mining_job_to_inner(message)?),
+        )),
+        Sv2Message::SetNewPrevHashMining { message } => Ok(InnerAnyMessage::Mining(
+            InnerMiningMessages::SetNewPrevHash(set_new_prev_hash_mining_to_inner(message)?),
+        )),
+        Sv2Message::SetCustomMiningJob { message } => Ok(InnerAnyMessage::Mining(
+            InnerMiningMessages::SetCustomMiningJob(set_custom_mining_job_to_inner(message)?),
+        )),
+        Sv2Message::SetCustomMiningJobSuccess { message } => Ok(InnerAnyMessage::Mining(
+            InnerMiningMessages::SetCustomMiningJobSuccess(set_custom_mining_job_success_to_inner(
+                message,
+            )),
+        )),
         Sv2Message::SetCustomMiningJobError {
             message: set_custom_mining_job_error,
         } => {
@@ -732,67 +902,15 @@ pub fn sv2_message_to_inner(sv2_message: Sv2Message) -> Result<InnerAnyMessage, 
             );
             Ok(inner_message)
         }
-        Sv2Message::NewTemplate {
-            message: new_template,
-        } => {
-            let merkle_path: Vec<_> = new_template
-                .merkle_path
-                .into_iter()
-                .map(|path| {
-                    path.try_into()
-                        .map_err(|_| Sv2MessageError::FailedToSerializeByteArray)
-                })
-                .collect::<Result<Vec<_>, _>>()?;
-            let merkle_path = merkle_path
-                .try_into()
-                .map_err(|_| Sv2MessageError::FailedToSerializeByteArray)?;
-            let inner_new_template = InnerNewTemplate {
-                template_id: new_template.template_id,
-                future_template: new_template.future_template,
-                version: new_template.version,
-                coinbase_tx_version: new_template.coinbase_tx_version,
-                coinbase_prefix: new_template
-                    .coinbase_prefix
-                    .try_into()
-                    .map_err(|_| Sv2MessageError::FailedToSerializeByteArray)?,
-                coinbase_tx_input_sequence: new_template.coinbase_tx_input_sequence,
-                coinbase_tx_value_remaining: new_template.coinbase_tx_value_remaining,
-                coinbase_tx_outputs_count: new_template.coinbase_tx_outputs_count,
-                coinbase_tx_outputs: new_template
-                    .coinbase_tx_outputs
-                    .try_into()
-                    .map_err(|_| Sv2MessageError::FailedToSerializeByteArray)?,
-                coinbase_tx_locktime: new_template.coinbase_tx_locktime,
-                merkle_path,
-            };
-            let inner_message = InnerAnyMessage::TemplateDistribution(
-                InnerTemplateDistributionMessages::NewTemplate(inner_new_template),
-            );
-            Ok(inner_message)
-        }
-        Sv2Message::SetNewPrevHashTemplateDistribution {
-            message: set_new_prev_hash_template_distribution,
-        } => {
-            let inner_set_new_prev_hash_template_distribution =
-                InnerSetNewPrevHashTemplateDistribution {
-                    template_id: set_new_prev_hash_template_distribution.template_id,
-                    prev_hash: set_new_prev_hash_template_distribution
-                        .prev_hash
-                        .try_into()
-                        .map_err(|_| Sv2MessageError::FailedToSerializeByteArray)?,
-                    ntime_start: set_new_prev_hash_template_distribution.ntime_start,
-                    n_bits: set_new_prev_hash_template_distribution.nbits,
-                    target: set_new_prev_hash_template_distribution
-                        .target
-                        .try_into()
-                        .map_err(|_| Sv2MessageError::FailedToSerializeByteArray)?,
-                };
-            let inner_message = InnerAnyMessage::TemplateDistribution(
+        Sv2Message::NewTemplate { message } => Ok(InnerAnyMessage::TemplateDistribution(
+            InnerTemplateDistributionMessages::NewTemplate(new_template_to_inner(message)?),
+        )),
+        Sv2Message::SetNewPrevHashTemplateDistribution { message } => {
+            Ok(InnerAnyMessage::TemplateDistribution(
                 InnerTemplateDistributionMessages::SetNewPrevHash(
-                    inner_set_new_prev_hash_template_distribution,
+                    set_new_prev_hash_template_distribution_to_inner(message)?,
                 ),
-            );
-            Ok(inner_message)
+            ))
         }
         Sv2Message::RequestTransactionData {
             message: request_transaction_data,
@@ -1354,51 +1472,14 @@ pub fn inner_to_sv2_message(inner: &InnerAnyMessage) -> Sv2Message {
                 .to_string(),
             },
         },
-        InnerAnyMessage::Mining(InnerMiningMessages::NewMiningJob(inner_new_mining_job)) => {
-            let merkle_root = inner_new_mining_job.merkle_root.as_bytes().to_vec();
-            let ntime_start = inner_new_mining_job.ntime_start.clone().into_inner();
+        InnerAnyMessage::Mining(InnerMiningMessages::NewMiningJob(inner)) => {
             Sv2Message::NewMiningJob {
-                message: NewMiningJob {
-                    channel_id: inner_new_mining_job.channel_id,
-                    job_id: inner_new_mining_job.job_id,
-                    ntime_start,
-                    version: inner_new_mining_job.version,
-                    merkle_root,
-                },
+                message: new_mining_job_from_inner(inner),
             }
         }
-        InnerAnyMessage::Mining(InnerMiningMessages::NewExtendedMiningJob(
-            inner_new_extended_mining_job,
-        )) => {
-            let merkle_path = inner_new_extended_mining_job
-                .merkle_path
-                .clone()
-                .into_inner()
-                .iter()
-                .map(|path| path.as_bytes().to_vec())
-                .collect();
-            let ntime_start = inner_new_extended_mining_job
-                .ntime_start
-                .clone()
-                .into_inner();
-
+        InnerAnyMessage::Mining(InnerMiningMessages::NewExtendedMiningJob(inner)) => {
             Sv2Message::NewExtendedMiningJob {
-                message: NewExtendedMiningJob {
-                    channel_id: inner_new_extended_mining_job.channel_id,
-                    job_id: inner_new_extended_mining_job.job_id,
-                    ntime_start,
-                    version: inner_new_extended_mining_job.version,
-                    version_rolling_allowed: inner_new_extended_mining_job.version_rolling_allowed,
-                    merkle_path,
-                    coinbase_tx_prefix: inner_new_extended_mining_job
-                        .coinbase_tx_prefix
-                        .as_bytes()
-                        .to_vec(),
-                    coinbase_tx_suffix: inner_new_extended_mining_job
-                        .coinbase_tx_suffix
-                        .as_bytes()
-                        .to_vec(),
-                },
+                message: new_extended_mining_job_from_inner(inner),
             }
         }
         InnerAnyMessage::Mining(InnerMiningMessages::SetNewPrevHash(inner_set_new_prev_hash)) => {
@@ -1412,39 +1493,9 @@ pub fn inner_to_sv2_message(inner: &InnerAnyMessage) -> Sv2Message {
                 },
             }
         }
-        InnerAnyMessage::Mining(InnerMiningMessages::SetCustomMiningJob(
-            inner_set_custom_mining_job,
-        )) => {
-            let merkle_path = inner_set_custom_mining_job
-                .merkle_path
-                .clone()
-                .into_inner()
-                .iter()
-                .map(|path| path.as_bytes().to_vec())
-                .collect();
+        InnerAnyMessage::Mining(InnerMiningMessages::SetCustomMiningJob(inner)) => {
             Sv2Message::SetCustomMiningJob {
-                message: SetCustomMiningJob {
-                    channel_id: inner_set_custom_mining_job.channel_id,
-                    request_id: inner_set_custom_mining_job.request_id,
-                    mining_job_token: inner_set_custom_mining_job.token.as_bytes().to_vec(),
-                    version: inner_set_custom_mining_job.version,
-                    prev_hash: inner_set_custom_mining_job.prev_hash.as_bytes().to_vec(),
-                    ntime_start: inner_set_custom_mining_job.ntime_start,
-                    nbits: inner_set_custom_mining_job.nbits,
-                    coinbase_tx_version: inner_set_custom_mining_job.coinbase_tx_version,
-                    coinbase_prefix: inner_set_custom_mining_job
-                        .coinbase_prefix
-                        .as_bytes()
-                        .to_vec(),
-                    coinbase_tx_input_nsequence: inner_set_custom_mining_job
-                        .coinbase_tx_input_n_sequence,
-                    coinbase_tx_outputs: inner_set_custom_mining_job
-                        .coinbase_tx_outputs
-                        .as_bytes()
-                        .to_vec(),
-                    coinbase_tx_locktime: inner_set_custom_mining_job.coinbase_tx_locktime,
-                    merkle_path,
-                },
+                message: set_custom_mining_job_from_inner(inner),
             }
         }
         InnerAnyMessage::Mining(InnerMiningMessages::SetCustomMiningJobSuccess(
@@ -1502,31 +1553,10 @@ pub fn inner_to_sv2_message(inner: &InnerAnyMessage) -> Sv2Message {
             },
         },
         InnerAnyMessage::TemplateDistribution(InnerTemplateDistributionMessages::NewTemplate(
-            inner_new_template,
-        )) => {
-            let merkle_path = inner_new_template
-                .merkle_path
-                .clone()
-                .into_inner()
-                .iter()
-                .map(|path| path.as_bytes().to_vec())
-                .collect();
-            Sv2Message::NewTemplate {
-                message: NewTemplate {
-                    template_id: inner_new_template.template_id,
-                    future_template: inner_new_template.future_template,
-                    version: inner_new_template.version,
-                    coinbase_tx_version: inner_new_template.coinbase_tx_version,
-                    coinbase_prefix: inner_new_template.coinbase_prefix.as_bytes().to_vec(),
-                    coinbase_tx_input_sequence: inner_new_template.coinbase_tx_input_sequence,
-                    coinbase_tx_value_remaining: inner_new_template.coinbase_tx_value_remaining,
-                    coinbase_tx_outputs_count: inner_new_template.coinbase_tx_outputs_count,
-                    coinbase_tx_outputs: inner_new_template.coinbase_tx_outputs.as_bytes().to_vec(),
-                    coinbase_tx_locktime: inner_new_template.coinbase_tx_locktime,
-                    merkle_path,
-                },
-            }
-        }
+            inner,
+        )) => Sv2Message::NewTemplate {
+            message: new_template_from_inner(inner),
+        },
         InnerAnyMessage::TemplateDistribution(
             InnerTemplateDistributionMessages::SetNewPrevHash(
                 inner_set_new_prev_hash_template_distribution,
