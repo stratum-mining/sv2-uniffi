@@ -1,6 +1,7 @@
 package sv2_test
 
 import (
+	"errors"
 	"fmt"
 	"sync"
 	"testing"
@@ -72,6 +73,54 @@ func TestEncodingAndDecoding(t *testing.T) {
 	if streamVariant.Message.EndpointHost != "test.example.com" {
 		t.Fatalf("stream decode EndpointHost = %q, want %q", streamVariant.Message.EndpointHost, "test.example.com")
 	}
+
+	// A frame fed a few bytes at a time, as reads that return fewer bytes than asked for.
+	check := func(condition bool, what string) {
+		t.Helper()
+		if !condition {
+			t.Fatal(what)
+		}
+	}
+	decoder := sv2.NewSv2Decoder()
+	defer decoder.Destroy()
+	frame, err := encoder.Encode(setupMsg, hs.initiator)
+	if err != nil {
+		t.Fatalf("encoder.Encode failed: %v", err)
+	}
+	header := val(decoder.BufferSize())
+	check(4 < header && int(header) < len(frame), "the decoder does not ask for an encrypted header")
+	_, err = decoder.TryDecode(frame[:header+1], hs.responder)
+	var invalidSize *sv2.Sv2CodecErrorInvalidDataSize
+	check(errors.As(err, &invalidSize), "data longer than asked for: expected Sv2CodecErrorInvalidDataSize")
+	check(
+		invalidSize.Expected == header && invalidSize.Actual == header+1,
+		"the refusal of data longer than asked for does not carry the sizes",
+	)
+	check(val(decoder.BufferSize()) == header, "the decoder took data longer than asked for")
+	_, err = decoder.TryDecode([]byte{}, hs.responder)
+	check(errors.Is(err, sv2.ErrSv2CodecErrorMissingBytes), "no data: expected Sv2CodecErrorMissingBytes")
+	_, err = decoder.TryDecode(frame[:1], hs.responder)
+	check(errors.Is(err, sv2.ErrSv2CodecErrorMissingBytes), "first byte of a header: expected Sv2CodecErrorMissingBytes")
+	check(val(decoder.BufferSize()) == header-1, "the decoder does not ask for the rest of the header after 1 byte")
+	_, err = decoder.TryDecode(frame[1:4], hs.responder)
+	check(errors.Is(err, sv2.ErrSv2CodecErrorMissingBytes), "three more bytes of a header: expected Sv2CodecErrorMissingBytes")
+	check(val(decoder.BufferSize()) == header-4, "the decoder does not ask for the rest of the header after 4 bytes")
+	offset := 4
+	var inPieces sv2.Sv2Message
+	for inPieces == nil {
+		size := min(int(val(decoder.BufferSize())), 5)
+		check(0 < size && size <= len(frame)-offset, "the decoder asked for more than the frame")
+		chunk := frame[offset : offset+size]
+		offset += size
+		inPieces, err = decoder.TryDecode(chunk, hs.responder)
+		if err != nil && !errors.Is(err, sv2.ErrSv2CodecErrorMissingBytes) {
+			t.Fatal(err)
+		}
+	}
+	check(offset == len(frame), "the decoder left bytes of the frame fed in pieces")
+	piecesVariant, ok := inPieces.(sv2.Sv2MessageSetupConnection)
+	check(ok && piecesVariant.Message == streamVariant.Message, "a message fed in pieces did not round trip")
+	check(val(decoder.BufferSize()) == header, "the decoder does not ask for the next header after pieces")
 }
 
 func TestConcurrentEncodeAndDecode(t *testing.T) {

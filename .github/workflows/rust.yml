@@ -35,3 +35,23 @@ jobs:
 
       - name: Run tests
         run: cargo test --locked --all-targets
+
+  api-coverage:
+    name: API coverage
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # rustdoc's JSON output is nightly only. The nightly is pinned so that a new one cannot
+      # fail a PR that changed nothing.
+      - name: Install Rust nightly
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: nightly-2026-08-07
+
+      # every public item of the exposed crates is bound, or left out in api-coverage.txt
+      # with its reason
+      - name: Check API coverage
+        run: NIGHTLY=nightly-2026-08-07 scripts/api-coverage.sh

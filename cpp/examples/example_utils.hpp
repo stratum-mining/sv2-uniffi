@@ -8,6 +8,7 @@
 #include <iomanip>
 #include <iostream>
 #include <memory>
+#include <fstream>
 #include <optional>
 #include <sstream>
 #include <stdexcept>
@@ -42,6 +43,17 @@ inline const std::vector<uint8_t> &authority_private_key() {
     };
 
     return key;
+}
+
+// 16 bytes for an extranonce allocator, drawn anew for every allocator.
+inline std::vector<uint8_t> random_seed() {
+    // std::random_device may be a deterministic engine, the system's generator is not.
+    std::vector<uint8_t> seed(16);
+    std::ifstream urandom("/dev/urandom", std::ios::binary);
+    if (!urandom.read(reinterpret_cast<char *>(seed.data()), static_cast<std::streamsize>(seed.size()))) {
+        throw std::runtime_error("failed to read /dev/urandom");
+    }
+    return seed;
 }
 
 inline std::vector<uint8_t> repeated_byte(uint8_t value, std::size_t count) {

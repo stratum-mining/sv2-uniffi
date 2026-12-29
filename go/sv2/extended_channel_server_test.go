@@ -8,7 +8,7 @@ import (
 )
 
 func TestExtendedChannelServerLifecycle(t *testing.T) {
-	allocator, err := sv2.NewSv2ExtranonceAllocator([]byte{0xff}, 22, 256)
+	allocator, err := sv2.NewSv2ExtranonceAllocator([]byte{0xff}, 22, 256, 0, testSeed(t))
 	if err != nil {
 		t.Fatalf("NewSv2ExtranonceAllocator failed: %v", err)
 	}
@@ -31,6 +31,7 @@ func TestExtendedChannelServerLifecycle(t *testing.T) {
 		1,
 		1.0,
 		"test",
+		nil,
 	)
 	if err != nil {
 		t.Fatalf("NewSv2ExtendedChannelServer failed: %v", err)
@@ -83,7 +84,7 @@ func TestExtendedChannelServerLifecycle(t *testing.T) {
 		t.Fatalf("OnSetNewPrevHash failed: %v", err)
 	}
 
-	activeJob, err := channel.GetActiveJob()
+	activeJob, err := some(channel.GetActiveJob())
 	if err != nil {
 		t.Fatalf("GetActiveJob failed after OnSetNewPrevHash: %v", err)
 	}
@@ -101,7 +102,7 @@ func TestExtendedChannelServerLifecycle(t *testing.T) {
 		t.Fatalf("OnNewTemplate(future=false) failed: %v", err)
 	}
 
-	activeJob2, err := channel.GetActiveJob()
+	activeJob2, err := some(channel.GetActiveJob())
 	if err != nil {
 		t.Fatalf("GetActiveJob failed after non-future template: %v", err)
 	}
@@ -132,11 +133,12 @@ func TestExtendedChannelServerLifecycle(t *testing.T) {
 		t.Fatal("target was not updated after hashrate change")
 	}
 
-	if err := channel.OnSetCustomMiningJob(makeSetCustomMiningJob(ntime)); err != nil {
+	returnedJobID, err := channel.OnSetCustomMiningJob(makeSetCustomMiningJob(ntime))
+	if err != nil {
 		t.Fatalf("OnSetCustomMiningJob failed: %v", err)
 	}
 
-	activeJob3, err := channel.GetActiveJob()
+	activeJob3, err := some(channel.GetActiveJob())
 	if err != nil {
 		t.Fatalf("GetActiveJob failed after custom mining job: %v", err)
 	}
@@ -148,5 +150,8 @@ func TestExtendedChannelServerLifecycle(t *testing.T) {
 	}
 	if customJobID == cachedJobID {
 		t.Fatalf("active job id was not updated by custom mining job (still %d)", customJobID)
+	}
+	if customJobID != returnedJobID {
+		t.Fatalf("OnSetCustomMiningJob returned job id %d, the active job is %d", returnedJobID, customJobID)
 	}
 }

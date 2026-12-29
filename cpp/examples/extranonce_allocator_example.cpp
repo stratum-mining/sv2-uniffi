@@ -33,7 +33,9 @@ public:
         : extranonce_allocator(sv2::Sv2ExtranonceAllocator::init(
               std::vector<std::uint8_t>{server_id},
               POOL_SERVER_BYTES + sv2::sv2_extranonce_bytes_needed(POOL_MAX_CHANNELS) + CLIENT_SEARCH_SPACE_BYTES,
-              POOL_MAX_CHANNELS
+              POOL_MAX_CHANNELS,
+              0,
+              sv2cpp::example::random_seed()
           )) {
         if (extranonce_allocator == nullptr) {
             throw std::runtime_error("Sv2ExtranonceAllocator::init returned null");

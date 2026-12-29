@@ -39,7 +39,7 @@ void assert_initial_accounting(
     );
     require_eq(
         accounting->get_last_batch_work_sum(),
-        0.0,
+        std::uint64_t{0},
         "unexpected initial last_batch_work_sum"
     );
     require_eq(
@@ -72,7 +72,9 @@ int main() {
         auto extended_extranonce_allocator = sv2::Sv2ExtranonceAllocator::init(
             std::vector<uint8_t>{0xff},
             22,
-            256
+            256,
+            0,
+            sv2cpp::test::random_seed()
         );
         require(
             extended_extranonce_allocator != nullptr,
@@ -82,7 +84,9 @@ int main() {
         auto standard_extranonce_allocator = sv2::Sv2ExtranonceAllocator::init(
             std::vector<uint8_t>{0xff},
             32,
-            256
+            256,
+            0,
+            sv2cpp::test::random_seed()
         );
         require(
             standard_extranonce_allocator != nullptr,
@@ -113,7 +117,8 @@ int main() {
             20,
             2,
             1.0F,
-            "test"
+            "test",
+            std::nullopt
         );
         require(
             extended_channel != nullptr,
@@ -128,7 +133,8 @@ int main() {
             10'000.0F,
             3,
             1.0F,
-            "test"
+            "test",
+            std::nullopt
         );
         require(
             standard_channel != nullptr,

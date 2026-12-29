@@ -69,6 +69,9 @@ Or run individual test binaries directly from the build directory, for example:
 ./build/sv2cpp_test_handshake
 ./build/sv2cpp_test_encoding_decoding
 ./build/sv2cpp_test_extranonce_allocator
+./build/sv2cpp_test_job_factory
+./build/sv2cpp_test_channel_utilities
+./build/sv2cpp_test_message_utilities
 ```
 
 ## Run examples
@@ -79,6 +82,7 @@ Example binaries are generated with the `sv2cpp_example_` prefix:
 ./build/sv2cpp_example_extranonce_allocator_example
 ./build/sv2cpp_example_bootstrap_extended_channel_server_example
 ./build/sv2cpp_example_bootstrap_standard_channel_server_example
+./build/sv2cpp_example_client_channel_example
 ./build/sv2cpp_example_template_distribution_example
 ./build/sv2cpp_example_server_example
 ./build/sv2cpp_example_client_example

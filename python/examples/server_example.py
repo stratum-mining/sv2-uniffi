@@ -240,8 +240,9 @@ def handle_client(client_socket: socket.socket, client_address: tuple):
         
         # Create responder
         cert_validity_secs = 86400  # 24 hours
-        responder = Sv2CodecState.new_responder(
-            authority_pub_key,
+        # signing the certificate here keeps the example short: a server outside development
+        # holds a static key and a certificate issued elsewhere, see Sv2CodecState.new_responder
+        responder = Sv2CodecState.new_responder_with_authority(
             authority_priv_key,
             cert_validity_secs
         )

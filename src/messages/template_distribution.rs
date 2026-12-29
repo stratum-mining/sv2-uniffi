@@ -19,11 +19,14 @@ pub struct NewTemplate {
     pub merkle_path: Vec<Vec<u8>>,
 }
 
+/// A Template Provider sends at least one future `NewTemplate` before every `SetNewPrevHash`,
+/// and `template_id` names one of them. The server channels take the network target from
+/// `nbits` and do not look at `target`.
 #[derive(uniffi::Record)]
 pub struct SetNewPrevHashTemplateDistribution {
     pub template_id: u64,
     pub prev_hash: Vec<u8>,
-    pub header_timestamp: u32,
+    pub ntime_start: u32,
     pub nbits: u32,
     pub target: Vec<u8>,
 }
@@ -50,7 +53,7 @@ pub struct RequestTransactionDataError {
 pub struct SubmitSolution {
     pub template_id: u64,
     pub version: u32,
-    pub header_timestamp: u32,
-    pub header_nonce: u32,
+    pub ntime: u32,
+    pub nonce: u32,
     pub coinbase_tx: Vec<u8>,
 }
