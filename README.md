@@ -18,7 +18,7 @@ Each supported language has its own directory.
 
 ## Minimum Supported Rust Version (MSRV)
 
-This library should compile with any combination of features with Rust 1.82.0.
+This library should compile with any combination of features with Rust 1.85.
 
 ## Roadmap
 
