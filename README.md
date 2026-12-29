@@ -18,7 +18,16 @@ Each supported language has its own directory.
 
 ## Minimum Supported Rust Version (MSRV)
 
-This library should compile with any combination of features with Rust 1.82.0.
+This library should compile with any combination of features with Rust 1.85.
+
+## Releases
+
+Each release follows a release of [`stratum`](https://github.com/stratum-mining/stratum): the `stratum` crates it depends on come from crates.io, at the versions of that release.
+
+| `sv2-uniffi` | `stratum` |
+|---|---|
+| [v0.2.0](https://github.com/stratum-mining/sv2-uniffi/releases/tag/v0.2.0) | [v1.14.0](https://github.com/stratum-mining/stratum/releases/tag/v1.14.0) |
+| [v0.1.0](https://github.com/stratum-mining/sv2-uniffi/releases/tag/v0.1.0) | [v1.9.0](https://github.com/stratum-mining/stratum/releases/tag/v1.9.0) |
 
 ## Roadmap
 
