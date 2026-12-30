@@ -4,6 +4,7 @@
 //  2. performs the Noise_NX handshake as responder
 //  3. receives and decodes Stratum V2 messages
 //  4. answers SetupConnection with SetupConnectionSuccess
+//  5. refuses each request to open a channel, because it has no work to give
 //
 // Run it, then run the client example to see the complete flow.
 package main
@@ -70,7 +71,7 @@ func main() {
 }
 
 // handleClient runs the handshake and then answers messages until the client
-// disconnects.
+// disconnects or sends a message out of order.
 func handleClient(conn net.Conn) error {
 	// Signing the certificate here keeps the example short: a server outside
 	// development holds a static key and a certificate issued elsewhere, see
@@ -91,13 +92,18 @@ func handleClient(conn net.Conn) error {
 	encoder := sv2.NewSv2Encoder()
 	defer encoder.Destroy()
 
-	for {
+	for first := true; ; first = false {
 		message, err := readMessage(conn, decoder, responder)
 		if errors.Is(err, io.EOF) {
 			return nil
 		}
 		if err != nil {
 			return fmt.Errorf("read message: %w", err)
+		}
+		// A client sends SetupConnection first, and only then. Nothing is
+		// answered before it.
+		if _, ok := message.(sv2.Sv2MessageSetupConnection); ok != first {
+			return fmt.Errorf("unexpected message: %T", message)
 		}
 		if err := handleMessage(conn, encoder, responder, message); err != nil {
 			return err
@@ -147,34 +153,54 @@ func readMessage(conn net.Conn, decoder *sv2.Sv2Decoder, state *sv2.Sv2CodecStat
 	}
 }
 
-// handleMessage answers SetupConnection with SetupConnectionSuccess and prints
-// the type of any other message.
+// refuseChannel answers a request to open a channel. This server has no work to
+// give, so it has room for none. One that has work has to support extended
+// channels.
+func refuseChannel(requestID uint32) sv2.Sv2Message {
+	return sv2.Sv2MessageOpenMiningChannelError{
+		Message: sv2.OpenMiningChannelError{
+			RequestId: requestID,
+			ErrorCode: sv2.Sv2MiningConstants().ErrorCodeOpenMiningChannelChannelCapacityExhausted,
+		},
+	}
+}
+
+// handleMessage answers a SetupConnection or a request to open a channel, and
+// prints the type of any other message.
 func handleMessage(conn net.Conn, encoder *sv2.Sv2Encoder, responder *sv2.Sv2CodecState, message sv2.Sv2Message) error {
-	setup, ok := message.(sv2.Sv2MessageSetupConnection)
-	if !ok {
+	var answer sv2.Sv2Message
+	switch message := message.(type) {
+	case sv2.Sv2MessageSetupConnection:
+		request := message.Message
+		log.Printf("received SetupConnection: protocol=%d versions=%d-%d flags=%d endpoint=%s:%d vendor=%q hardware=%q firmware=%q device=%q",
+			request.Protocol, request.MinVersion, request.MaxVersion, request.Flags,
+			request.EndpointHost, request.EndpointPort,
+			request.Vendor, request.HardwareVersion, request.Firmware, request.DeviceId)
+
+		answer = sv2.Sv2MessageSetupConnectionSuccess{
+			Message: sv2.SetupConnectionSuccess{
+				UsedVersion: request.MaxVersion,
+				Flags:       request.Flags,
+			},
+		}
+	case sv2.Sv2MessageOpenStandardMiningChannel:
+		log.Print("received OpenStandardMiningChannel")
+		answer = refuseChannel(message.Message.RequestId)
+	case sv2.Sv2MessageOpenExtendedMiningChannel:
+		log.Print("received OpenExtendedMiningChannel")
+		answer = refuseChannel(message.Message.RequestId)
+	default:
 		log.Printf("received message of type %T", message)
 		return nil
 	}
 
-	request := setup.Message
-	log.Printf("received SetupConnection: protocol=%d versions=%d-%d flags=%d endpoint=%s:%d vendor=%q hardware=%q firmware=%q device=%q",
-		request.Protocol, request.MinVersion, request.MaxVersion, request.Flags,
-		request.EndpointHost, request.EndpointPort,
-		request.Vendor, request.HardwareVersion, request.Firmware, request.DeviceId)
-
-	response := sv2.Sv2MessageSetupConnectionSuccess{
-		Message: sv2.SetupConnectionSuccess{
-			UsedVersion: request.MaxVersion,
-			Flags:       request.Flags,
-		},
-	}
-	frame, err := encoder.Encode(response, responder)
+	frame, err := encoder.Encode(answer, responder)
 	if err != nil {
-		return fmt.Errorf("encode SetupConnectionSuccess: %w", err)
+		return fmt.Errorf("encode %T: %w", answer, err)
 	}
 	if _, err := conn.Write(frame); err != nil {
-		return fmt.Errorf("send SetupConnectionSuccess: %w", err)
+		return fmt.Errorf("send %T: %w", answer, err)
 	}
-	log.Printf("sent SetupConnectionSuccess: used_version=%d flags=%d", request.MaxVersion, request.Flags)
+	log.Printf("sent %+v", answer)
 	return nil
 }
