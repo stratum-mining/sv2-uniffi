@@ -148,7 +148,7 @@ def perform_handshake(client_socket: socket.socket, initiator: Sv2CodecState) ->
         # Step 0: Send initiator's ephemeral public key
         print("Step 0: Sending ephemeral public key...")
         step_0_frame = initiator.step_0()
-        client_socket.send(step_0_frame)
+        client_socket.sendall(step_0_frame)
         
         print(f"✓ Sent step 0 frame: {len(step_0_frame)} bytes")
         print(f"  Ephemeral key: {step_0_frame.hex()[:32]}...")
@@ -249,7 +249,7 @@ def send_setup_connection_and_coinbase_output_constraints_messages(client_socket
             print(f"✓ SetupConnection encoded successfully: {len(setup_encoded_frame)} bytes")
             print(f"  Encoded frame: {setup_encoded_frame.hex()[:64]}...")
             
-            client_socket.send(setup_encoded_frame)
+            client_socket.sendall(setup_encoded_frame)
             print("✓ SetupConnection message sent to server")
             
             # Print message details
@@ -362,7 +362,7 @@ def send_setup_connection_and_coinbase_output_constraints_messages(client_socket
             print(f"  Encoded frame (first 64 chars): {constraints_encoded_frame.hex()[:64]}...")
             
             # Send with explicit flush
-            client_socket.send(constraints_encoded_frame)
+            client_socket.sendall(constraints_encoded_frame)
             print("✓ CoinbaseOutputConstraints message sent to server")
             
         except Exception as e:

@@ -64,7 +64,7 @@ def perform_handshake(client_socket: socket.socket, responder: Sv2CodecState) ->
         # Step 2: Process initiator frame and send response
         print("Step 2: Processing initiator frame and sending response...")
         step_1_frame = responder.step_1(step_0_data)
-        client_socket.send(step_1_frame)
+        client_socket.sendall(step_1_frame)
         
         print(f"✓ Sent step 1 response: {len(step_1_frame)} bytes")
         print(f"  Response includes: ephemeral key + encrypted static key + signature")
@@ -215,7 +215,7 @@ def handle_decoded_message(decoded_message, encoder, responder, client_socket, m
         # Encode and send the response
         try:
             encoded_response = encoder.encode(success_message, responder)  # type: ignore
-            client_socket.send(encoded_response)
+            client_socket.sendall(encoded_response)
             print(f"✓ Sent SetupConnectionSuccess response: {len(encoded_response)} bytes")
             print(f"  Response data: {encoded_response.hex()[:64]}...")
             
