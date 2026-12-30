@@ -2,6 +2,8 @@
 
 C++ bindings for the [Stratum V2 Reference Implementation](https://github.com/stratum-mining/stratum).
 
+To build an application on them, start with [BUILDING_APPS.md](../BUILDING_APPS.md).
+
 The bindings are generated with [`uniffi-bindgen-cpp`](https://github.com/NordSecurity/uniffi-bindgen-cpp). C++20 is required.
 
 ## Install generator

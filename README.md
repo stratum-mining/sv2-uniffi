@@ -16,6 +16,20 @@ Each supported language has its own directory.
 - C++
 - Go
 
+## Building an application
+
+Read [BUILDING_APPS.md](BUILDING_APPS.md) first. It says which of the [SRI applications](https://github.com/stratum-mining/sv2-apps) to start from, and how to check the result with [`interoperability-tests-sv2`](https://github.com/stratum-mining/interoperability-tests-sv2).
+
+A coding agent works in the repository of your application and does not see this page. Put this in the `AGENTS.md` there, with the version you use:
+
+```markdown
+This application speaks Stratum V2 through [`sv2-uniffi`](https://github.com/stratum-mining/sv2-uniffi) <version>.
+Before writing code that sends, receives or answers a message, read
+[`BUILDING_APPS.md`](https://github.com/stratum-mining/sv2-uniffi/blob/main/BUILDING_APPS.md) and follow it:
+the specification decides, `sv2-apps` shows how, and the scenarios of `interoperability-tests-sv2` check the
+result, in CI too. Write nothing about the protocol from memory.
+```
+
 ## Minimum Supported Rust Version (MSRV)
 
 This library should compile with any combination of features with Rust 1.85.

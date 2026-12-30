@@ -8,6 +8,8 @@ Aside from guidelines on these files, also always take into consideration `CONTR
 
 Pay special attention to `CONTRIBUTING.md` when crafting git commits.
 
+This file is about changing the bindings. Whenever the task is to build an application on them, read [`BUILDING_APPS.md`](BUILDING_APPS.md) before writing any code.
+
 ## What this repository is
 
 Language bindings to the Stratum V2 Reference Implementation, generated with [UniFFI](https://mozilla.github.io/uniffi-rs/latest/): a Rust crate on the root of the repository wraps the crates published from [`stratum`](https://github.com/stratum-mining/stratum) and builds the `libsv2` library, and each supported language has its own directory (`python/`, `cpp/`, `go/`) with generation scripts, tests and examples. C bindings live in [`sv2-ffi`](https://github.com/stratum-mining/sv2-ffi).

@@ -2,6 +2,8 @@
 
 The Python language bindings for the [Stratum V2 Reference implementation](https://github.com/stratum-mining/stratum).
 
+To build an application on them, start with [BUILDING_APPS.md](../BUILDING_APPS.md).
+
 ## Build and install locally
 
 ```shell
