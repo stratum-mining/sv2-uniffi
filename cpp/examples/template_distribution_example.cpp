@@ -261,7 +261,7 @@ bool perform_handshake(
     }
 }
 
-sv2::Sv2Message create_setup_connection_message() {
+sv2::Sv2Message create_setup_connection_message(const std::string &host, std::uint16_t port) {
     /*
      * Create a SetupConnection message to send to the server.
      */
@@ -269,12 +269,12 @@ sv2::Sv2Message create_setup_connection_message() {
     std::cout << "--- Creating SetupConnection Message ---" << std::endl;
 
     const auto setup_connection = sv2::SetupConnection{
-        .protocol = 2,
+        .protocol = sv2::sv2_common_messages_constants().sv2_template_distribution_protocol_discriminant,
         .min_version = 2,
         .max_version = 2,
         .flags = 0,
-        .endpoint_host = "template-client.example.com",
-        .endpoint_port = 0,
+        .endpoint_host = host,
+        .endpoint_port = port,
         .vendor = "Template Distribution Client",
         .hardware_version = "v1.0.0",
         .firmware = "cpp-template-client-1.0",
@@ -364,7 +364,9 @@ void send_setup_connection_and_coinbase_output_constraints_messages(
     TcpSocket &client_socket,
     const std::shared_ptr<sv2::Sv2CodecState> &initiator,
     sv2::Sv2Encoder &encoder,
-    sv2::Sv2Decoder &decoder
+    sv2::Sv2Decoder &decoder,
+    const std::string &host,
+    std::uint16_t port
 ) {
     /*
      * Send SetupConnection message first, then CoinbaseOutputConstraints.
@@ -373,7 +375,7 @@ void send_setup_connection_and_coinbase_output_constraints_messages(
     std::cout << "--- Message Exchange Phase ---" << std::endl;
 
     // Step 1: Create and send SetupConnection message.
-    const auto setup_message = create_setup_connection_message();
+    const auto setup_message = create_setup_connection_message(host, port);
 
     std::cout << std::endl;
     std::cout << "--- Encoding and Sending SetupConnection ---" << std::endl;
@@ -607,7 +609,9 @@ bool connect_to_server(
                 client_socket,
                 initiator,
                 *encoder,
-                *decoder
+                *decoder,
+                host,
+                port
             );
 
             // Start listening for messages from the server using the same

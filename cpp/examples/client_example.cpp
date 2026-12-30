@@ -79,18 +79,21 @@ bool perform_handshake(
     }
 }
 
-std::optional<sv2::Sv2Message> create_setup_connection_message() {
+std::optional<sv2::Sv2Message> create_setup_connection_message(
+    const std::string &host,
+    std::uint16_t port
+) {
     try {
         std::cout << std::endl;
         std::cout << "--- Creating SetupConnection Message ---" << std::endl;
 
         auto setup_connection = sv2::SetupConnection{
-            .protocol = 1,
+            .protocol = sv2::sv2_common_messages_constants().sv2_mining_protocol_discriminant,
             .min_version = 2,
             .max_version = 2,
             .flags = 0,
-            .endpoint_host = "client.example.com",
-            .endpoint_port = 0,
+            .endpoint_host = host,
+            .endpoint_port = port,
             .vendor = "Example C++ Client",
             .hardware_version = "v1.0.0",
             .firmware = "cpp-client-1.0",
@@ -165,7 +168,9 @@ std::optional<sv2::Sv2Message> decode_next_message(
 
 void send_and_receive_messages(
     TcpSocket &client_socket,
-    const std::shared_ptr<sv2::Sv2CodecState> &initiator
+    const std::shared_ptr<sv2::Sv2CodecState> &initiator,
+    const std::string &host,
+    std::uint16_t port
 ) {
     auto encoder = sv2::Sv2Encoder::init();
     auto decoder = sv2::Sv2Decoder::init();
@@ -183,7 +188,7 @@ void send_and_receive_messages(
     std::size_t message_count = 0;
 
     try {
-        const auto setup_message = create_setup_connection_message();
+        const auto setup_message = create_setup_connection_message(host, port);
 
         if (!setup_message.has_value()) {
             std::cout << "✗ Failed to create SetupConnection message" << std::endl;
@@ -278,7 +283,7 @@ bool connect_to_server(
         std::cout << "✓ Initiator created successfully" << std::endl;
 
         if (perform_handshake(client_socket, initiator)) {
-            send_and_receive_messages(client_socket, initiator);
+            send_and_receive_messages(client_socket, initiator, host, port);
         } else {
             std::cout << "✗ Handshake failed, closing connection" << std::endl;
             return false;

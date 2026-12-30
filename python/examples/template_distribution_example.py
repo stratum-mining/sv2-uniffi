@@ -21,6 +21,7 @@ from sv2 import (
     Sv2Message,
     SetupConnection,
     CoinbaseOutputConstraints,
+    sv2_common_messages_constants,
 )
 
 def get_server_ip() -> str:
@@ -176,18 +177,18 @@ def perform_handshake(client_socket: socket.socket, initiator: Sv2CodecState) ->
             print(f"✗ Handshake failed with error: {e}")
         return False
 
-def create_setup_connection_message():
-    """Create a SetupConnection message to send to the server."""
+def create_setup_connection_message(host: str, port: int):
+    """Create a SetupConnection message to send to the server at host:port."""
     try:
         print("\n--- Creating SetupConnection Message ---")
         
         setup_connection = SetupConnection(
-            protocol=2,         # Template Distribution protocol
+            protocol=sv2_common_messages_constants().sv2_template_distribution_protocol_discriminant,
             min_version=2,
             max_version=2,
             flags=0,
-            endpoint_host="template-client.example.com",
-            endpoint_port=0,
+            endpoint_host=host,
+            endpoint_port=port,
             vendor="Template Distribution Client",
             hardware_version="v1.0.0",
             firmware="py-template-client-1.0",
@@ -231,7 +232,7 @@ def send_setup_connection_and_coinbase_output_constraints_messages(client_socket
     
     try:
         # Step 1: Create and send SetupConnection message
-        setup_message = create_setup_connection_message()
+        setup_message = create_setup_connection_message(*client_socket.getpeername())
         if not setup_message:
             print("✗ Failed to create SetupConnection message")
             return

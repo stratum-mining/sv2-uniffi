@@ -66,14 +66,15 @@ func run(addr string) error {
 	decoder := sv2.NewSv2Decoder()
 	defer decoder.Destroy()
 
+	server := conn.RemoteAddr().(*net.TCPAddr)
 	setupConnection := sv2.Sv2MessageSetupConnection{
 		Message: sv2.SetupConnection{
-			Protocol:        0, // Mining Protocol
+			Protocol:        sv2.Sv2CommonMessagesConstants().Sv2MiningProtocolDiscriminant,
 			MinVersion:      2,
 			MaxVersion:      2,
 			Flags:           0,
-			EndpointHost:    "client.example.com",
-			EndpointPort:    0, // the client does not listen
+			EndpointHost:    server.IP.String(),
+			EndpointPort:    uint16(server.Port),
 			Vendor:          "Example Go Client",
 			HardwareVersion: "v1.0.0",
 			Firmware:        "go-client-1.0",

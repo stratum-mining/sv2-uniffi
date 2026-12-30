@@ -22,6 +22,7 @@ from sv2 import (
     Sv2Encoder,
     Sv2Message,
     SetupConnection,
+    sv2_common_messages_constants,
 )
 
 def get_authority_public_key() -> bytes:
@@ -80,18 +81,18 @@ def perform_handshake(client_socket: socket.socket, initiator: Sv2CodecState) ->
             print(f"✗ Handshake failed with error: {e}")
         return False
 
-def create_setup_connection_message() -> Optional[Sv2Message]:
-    """Create a SetupConnection message to send to the server."""
+def create_setup_connection_message(host: str, port: int) -> Optional[Sv2Message]:
+    """Create a SetupConnection message to send to the server at host:port."""
     try:
         print("\n--- Creating SetupConnection Message ---")
         
         setup_connection = SetupConnection(
-            protocol=1,           # Mining protocol
+            protocol=sv2_common_messages_constants().sv2_mining_protocol_discriminant,
             min_version=2,        # Minimum protocol version  
             max_version=2,        # Maximum protocol version
             flags=0,              # Protocol flags
-            endpoint_host="client.example.com",
-            endpoint_port=0,      # Client doesn't listen
+            endpoint_host=host,
+            endpoint_port=port,
             vendor="Example Python Client",
             hardware_version="v1.0.0",
             firmware="py-client-1.0",
@@ -132,7 +133,7 @@ def send_and_receive_messages(client_socket: socket.socket, initiator: Sv2CodecS
     
     try:
         # Create and send SetupConnection message
-        setup_message = create_setup_connection_message()
+        setup_message = create_setup_connection_message(*client_socket.getpeername())
         if not setup_message:
             print("✗ Failed to create SetupConnection message")
             return
