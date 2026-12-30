@@ -7,7 +7,8 @@ This example demonstrates how to create a TCP server that:
 2. Performs Noise_NX handshake as a responder
 3. Receives and decodes Stratum v2 messages
 4. Responds with SetupConnectionSuccess to SetupConnection messages
-5. Prints other messages as they are received
+5. Refuses each request to open a channel, because it has no work to give
+6. Prints other messages as they are received
 
 Run this server, then use a client to connect and send messages.
 """
@@ -22,7 +23,9 @@ from sv2 import (
     Sv2Decoder,
     Sv2Encoder,
     Sv2Message,
+    OpenMiningChannelError,
     SetupConnectionSuccess,
+    sv2_mining_constants,
 )
 
 def get_authority_keypair() -> tuple[bytes, bytes]:
@@ -127,7 +130,8 @@ def handle_messages(client_socket: socket.socket, responder: Sv2CodecState):
                         # Successfully decoded a message!
                         message_count += 1
                         print(f"\n--- Message #{message_count} Decoded ---")
-                        handle_decoded_message(decoded_message, encoder, responder, client_socket, message_count)
+                        if not handle_decoded_message(decoded_message, encoder, responder, client_socket, message_count):
+                            break
                         
                     except Exception as e:
                         # Check if it's a MissingBytes error
@@ -147,7 +151,8 @@ def handle_messages(client_socket: socket.socket, responder: Sv2CodecState):
                         # If this succeeds, we have a message (shouldn't happen on first call)
                         message_count += 1
                         print(f"\n--- Message #{message_count} Decoded (unexpected) ---")
-                        handle_decoded_message(decoded_message, encoder, responder, client_socket, message_count)
+                        if not handle_decoded_message(decoded_message, encoder, responder, client_socket, message_count):
+                            break
                     except Exception as e:
                         # Check if it's a MissingBytes error
                         error_type = type(e).__name__
@@ -170,10 +175,29 @@ def handle_messages(client_socket: socket.socket, responder: Sv2CodecState):
     finally:
         print(f"📊 Total messages received: {message_count}")
 
-def handle_decoded_message(decoded_message, encoder, responder, client_socket, message_count):
+def refuse_channel(request_id: int) -> Sv2Message:
     """
-    Parse a decoded message and send a SetupConnectionSuccess response to SetupConnection messages.
+    Answer a request to open a channel. This server has no work to give, so it has room for none. One
+    that has work has to support extended channels.
     """
+    return Sv2Message.OPEN_MINING_CHANNEL_ERROR(  # type: ignore
+        OpenMiningChannelError(
+            request_id=request_id,
+            error_code=sv2_mining_constants().error_code_open_mining_channel_channel_capacity_exhausted,
+        )
+    )
+
+def handle_decoded_message(decoded_message, encoder, responder, client_socket, message_count) -> bool:
+    """
+    Answer a SetupConnection or a request to open a channel, and print the type of any other message.
+
+    Returns False when the connection has to be closed.
+    """
+    
+    # A client sends SetupConnection first, and only then. Nothing is answered before it.
+    if decoded_message.is_SETUP_CONNECTION() != (message_count == 1):
+        print(f"✗ Unexpected message #{message_count}: {type(decoded_message).__name__}")
+        return False
     
     # Handle different message types
     if decoded_message.is_SETUP_CONNECTION():
@@ -206,24 +230,30 @@ def handle_decoded_message(decoded_message, encoder, responder, client_socket, m
         )
         
         # Wrap in Sv2Message enum
-        success_message = Sv2Message.SETUP_CONNECTION_SUCCESS(setup_success)
+        answer = Sv2Message.SETUP_CONNECTION_SUCCESS(setup_success)
         
-        print(f"✓ Created SetupConnectionSuccess:")
-        print(f"  - Used Version: {used_version}")
-        print(f"  - Flags: {flags}")
-        
-        # Encode and send the response
-        try:
-            encoded_response = encoder.encode(success_message, responder)  # type: ignore
-            client_socket.sendall(encoded_response)
-            print(f"✓ Sent SetupConnectionSuccess response: {len(encoded_response)} bytes")
-            print(f"  Response data: {encoded_response.hex()[:64]}...")
-            
-        except Exception as e:
-            print(f"✗ Failed to encode/send response: {e}")
+    elif decoded_message.is_OPEN_STANDARD_MINING_CHANNEL() or decoded_message.is_OPEN_EXTENDED_MINING_CHANNEL():
+        print("📨 Received a request to open a channel")
+        answer = refuse_channel(decoded_message.message.request_id)
         
     else:
         print(f"📨 Received message type: {type(decoded_message).__name__}")
+        return True
+    
+    print(f"\n✓ Answering with: {answer.message}")
+    
+    # Encode and send the response
+    try:
+        encoded_response = encoder.encode(answer, responder)
+        client_socket.sendall(encoded_response)
+        print(f"✓ Sent response: {len(encoded_response)} bytes")
+        print(f"  Response data: {encoded_response.hex()[:64]}...")
+        
+    except Exception as e:
+        print(f"✗ Failed to encode/send response: {e}")
+        return False
+    
+    return True
 
 def handle_client(client_socket: socket.socket, client_address: tuple):
     """

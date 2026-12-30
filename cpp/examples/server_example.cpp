@@ -6,7 +6,8 @@
  * 2. Performs Noise_NX handshake as a responder
  * 3. Receives and decodes Stratum v2 messages
  * 4. Responds with SetupConnectionSuccess to SetupConnection messages
- * 5. Prints other messages as they are received
+ * 5. Refuses each request to open a channel, because it has no work to give
+ * 6. Prints other messages as they are received
  *
  * Run this server, then use client_example.cpp to connect and send messages.
  */
@@ -165,7 +166,23 @@ std::optional<sv2::Sv2Message> decode_next_message(
     }
 }
 
-void handle_decoded_message(
+// Answers a request to open a channel. This server has no work to give, so it has
+// room for none. One that has work has to support extended channels.
+sv2::Sv2Message refuse_channel(std::uint32_t request_id) {
+    return sv2::Sv2Message(
+        sv2::Sv2Message::kOpenMiningChannelError{
+            .message = sv2::OpenMiningChannelError{
+                .request_id = request_id,
+                .error_code = sv2::sv2_mining_constants()
+                                  .error_code_open_mining_channel_channel_capacity_exhausted,
+            },
+        }
+    );
+}
+
+// Answers a SetupConnection or a request to open a channel, and prints the type of
+// any other message. Returns false when the connection has to be closed.
+bool handle_decoded_message(
     const sv2::Sv2Message &decoded_message,
     sv2::Sv2Encoder &encoder,
     const std::shared_ptr<sv2::Sv2CodecState> &responder,
@@ -173,8 +190,23 @@ void handle_decoded_message(
     std::size_t message_count
 ) {
     const auto &variant = decoded_message.get_variant();
+    const bool is_setup_connection =
+        std::holds_alternative<sv2::Sv2Message::kSetupConnection>(variant);
+    std::optional<sv2::Sv2Message> answer;
 
-    if (std::holds_alternative<sv2::Sv2Message::kSetupConnection>(variant)) {
+    // A client sends SetupConnection first, and only then. Nothing is answered
+    // before it.
+    if (is_setup_connection != (message_count == 1)) {
+        std::cout
+            << "✗ Unexpected message #"
+            << message_count
+            << ": "
+            << sv2cpp::example::message_type_name(decoded_message)
+            << std::endl;
+        return false;
+    }
+
+    if (is_setup_connection) {
         std::cout << std::endl;
         std::cout << "🎉 Received SetupConnection Message!" << std::endl;
 
@@ -189,7 +221,7 @@ void handle_decoded_message(
         const auto used_version = setup_connection.max_version;
         const auto flags = setup_connection.flags;
 
-        auto success_message = sv2::Sv2Message(
+        answer = sv2::Sv2Message(
             sv2::Sv2Message::kSetupConnectionSuccess{
                 .message = sv2::SetupConnectionSuccess{
                     .used_version = used_version,
@@ -201,29 +233,44 @@ void handle_decoded_message(
         std::cout << "✓ Created SetupConnectionSuccess:" << std::endl;
         std::cout << "  - Used Version: " << used_version << std::endl;
         std::cout << "  - Flags: " << flags << std::endl;
-
-        const auto encoded_response = encoder.encode(success_message, responder);
-        send_all(client_socket.fd(), encoded_response);
-
+    } else {
         std::cout
-            << "✓ Sent SetupConnectionSuccess response: "
-            << encoded_response.size()
-            << " bytes"
-            << std::endl;
-        std::cout
-            << "  Response data: "
-            << sv2cpp::example::shortened_hex(encoded_response, 32)
+            << "📨 Received message #"
+            << message_count
+            << " type: "
+            << sv2cpp::example::message_type_name(decoded_message)
             << std::endl;
 
-        return;
+        if (std::holds_alternative<sv2::Sv2Message::kOpenStandardMiningChannel>(variant)) {
+            answer = refuse_channel(
+                std::get<sv2::Sv2Message::kOpenStandardMiningChannel>(variant).message.request_id
+            );
+        } else if (std::holds_alternative<sv2::Sv2Message::kOpenExtendedMiningChannel>(variant)) {
+            answer = refuse_channel(
+                std::get<sv2::Sv2Message::kOpenExtendedMiningChannel>(variant).message.request_id
+            );
+        } else {
+            return true;
+        }
     }
 
+    const auto encoded_response = encoder.encode(*answer, responder);
+    send_all(client_socket.fd(), encoded_response);
+
+    std::cout << std::endl;
     std::cout
-        << "📨 Received message #"
-        << message_count
-        << " type: "
-        << sv2cpp::example::message_type_name(decoded_message)
+        << "✓ Sent "
+        << sv2cpp::example::message_type_name(*answer)
+        << " response: "
+        << encoded_response.size()
+        << " bytes"
         << std::endl;
+    std::cout
+        << "  Response data: "
+        << sv2cpp::example::shortened_hex(encoded_response, 32)
+        << std::endl;
+
+    return true;
 }
 
 void handle_messages(
@@ -263,13 +310,15 @@ void handle_messages(
             std::cout << std::endl;
             std::cout << "--- Message #" << message_count << " Decoded ---" << std::endl;
 
-            handle_decoded_message(
-                *decoded_message,
-                *encoder,
-                responder,
-                client_socket,
-                message_count
-            );
+            if (!handle_decoded_message(
+                    *decoded_message,
+                    *encoder,
+                    responder,
+                    client_socket,
+                    message_count
+                )) {
+                break;
+            }
         }
     } catch (const std::exception &error) {
         std::cout << "⚠ Error in message loop: " << error.what() << std::endl;
