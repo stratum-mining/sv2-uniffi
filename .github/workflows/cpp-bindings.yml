@@ -39,3 +39,9 @@ jobs:
           cmake -S . -B build -DSV2CPP_BUILD_TESTS=ON -DSV2CPP_BUILD_EXAMPLES=ON
           cmake --build build
           ctest --test-dir build --output-on-failure
+
+      - name: Run the interoperability tests against the examples
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y capnproto libcapnp-dev
+          scripts/interoperability-tests.sh cpp
