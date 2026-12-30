@@ -22,12 +22,12 @@ This library should compile with any combination of features with Rust 1.85.
 
 ## Releases
 
-Each release follows a release of [`stratum`](https://github.com/stratum-mining/stratum): the `stratum` crates it depends on come from crates.io, at the versions of that release.
+Each release follows a release of [`stratum`](https://github.com/stratum-mining/stratum): the `stratum` crates it depends on come from crates.io, at the versions of that release. The release of [`sv2-apps`](https://github.com/stratum-mining/sv2-apps) in the same row is built on the same versions: it is the one to read next to these bindings.
 
-| `sv2-uniffi` | `stratum` |
-|---|---|
-| [v0.2.0](https://github.com/stratum-mining/sv2-uniffi/releases/tag/v0.2.0) | [v1.14.0](https://github.com/stratum-mining/stratum/releases/tag/v1.14.0) |
-| [v0.1.0](https://github.com/stratum-mining/sv2-uniffi/releases/tag/v0.1.0) | [v1.9.0](https://github.com/stratum-mining/stratum/releases/tag/v1.9.0) |
+| `sv2-uniffi` | `stratum` | `sv2-apps` |
+|---|---|---|
+| [v0.2.0](https://github.com/stratum-mining/sv2-uniffi/releases/tag/v0.2.0) | [v1.14.0](https://github.com/stratum-mining/stratum/releases/tag/v1.14.0) | [v0.10.0](https://github.com/stratum-mining/sv2-apps/releases/tag/v0.10.0) |
+| [v0.1.0](https://github.com/stratum-mining/sv2-uniffi/releases/tag/v0.1.0) | [v1.9.0](https://github.com/stratum-mining/stratum/releases/tag/v1.9.0) | [v0.4.0](https://github.com/stratum-mining/sv2-apps/releases/tag/v0.4.0) |
 
 ## Roadmap
 

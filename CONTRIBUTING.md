@@ -124,7 +124,7 @@ The SRI project follows an open contributor model, where anyone is welcome to co
 
 This repository depends on the `stratum` crates as published on crates.io, never on a git revision: what a Python, C++ or Go program gets is what SRI released. Bumping them is its own PR, with the wrappers, tests and examples updated in the same PR, since a new major version of a message or channel crate usually changes the types or functions the bindings expose.
 
-The types and functions exported through UniFFI are the public API of this repository. A renamed field, a removed enum variant or a changed function signature is a breaking change for every program written against the bindings, even when nothing changes on the wire, and the version of the library must say so. The PR that changes the version adds a row for it to the [table of releases](README.md#releases), with the `stratum` release its crates come from.
+The types and functions exported through UniFFI are the public API of this repository. A renamed field, a removed enum variant or a changed function signature is a breaking change for every program written against the bindings, even when nothing changes on the wire, and the version of the library must say so. The PR that changes the version adds a row for it to the [table of releases](README.md#releases), with the `stratum` release its crates come from and, once there is one, the `sv2-apps` release built on the same crates.
 
 ### Your First Code Contribution
 >In order to contribute, a basic learning about git and github is needed. If you're not familiar with them, have a look at https://docs.github.com/en/get-started/start-your-journey/git-and-github-learning-resources to dig into and learn how to use them.
