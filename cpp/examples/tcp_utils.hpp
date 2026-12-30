@@ -19,7 +19,13 @@ public:
     TcpSocket() = default;
 
     explicit TcpSocket(int fd)
-        : fd_(fd) {}
+        : fd_(fd) {
+#ifdef SO_NOSIGPIPE
+        // macOS has this option where Linux has the flag send_all passes.
+        const int on = 1;
+        ::setsockopt(fd_, SOL_SOCKET, SO_NOSIGPIPE, &on, sizeof(on));
+#endif
+    }
 
     TcpSocket(const TcpSocket &) = delete;
     TcpSocket &operator=(const TcpSocket &) = delete;
@@ -123,6 +129,12 @@ inline TcpSocket connect_tcp(const std::string &host, std::uint16_t port) {
 }
 
 inline void send_all(int fd, const std::vector<std::uint8_t> &data) {
+    // Without this, sending to a peer that is gone ends the whole process.
+#ifdef MSG_NOSIGNAL
+    constexpr int flags = MSG_NOSIGNAL;
+#else
+    constexpr int flags = 0;
+#endif
     std::size_t total_sent = 0;
 
     while (total_sent < data.size()) {
@@ -131,7 +143,7 @@ inline void send_all(int fd, const std::vector<std::uint8_t> &data) {
             fd,
             data.data() + total_sent,
             remaining,
-            0
+            flags
         );
 
         if (sent < 0) {
