@@ -55,6 +55,8 @@ func run(addr string) error {
 	}
 	defer initiator.Destroy()
 
+	// From here on, this example waits for as long as the server is silent. An
+	// application needs a time limit, see conn.SetDeadline.
 	if err := performHandshake(conn, initiator); err != nil {
 		return fmt.Errorf("handshake: %w", err)
 	}

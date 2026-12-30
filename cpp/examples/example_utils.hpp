@@ -34,7 +34,7 @@ inline const std::vector<uint8_t> &authority_public_key() {
 }
 
 inline const std::vector<uint8_t> &authority_private_key() {
-    // Authority private key bytes used by the SV2 Noise_NX examples.
+    // The authority private key of the SRI examples. Never use it outside of them.
     static const std::vector<uint8_t> key = {
         101, 153, 94, 177, 150, 49, 244, 120,
         164, 111, 250, 92, 241, 229, 69, 9,
