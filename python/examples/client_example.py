@@ -12,6 +12,7 @@ Run the server_example.py first, then run this client to see the complete flow.
 """
 
 import socket
+import sys
 import base58
 import time
 from typing import Optional
@@ -24,6 +25,9 @@ from sv2 import (
     SetupConnection,
     sv2_common_messages_constants,
 )
+
+# The protocol version this client speaks.
+SUPPORTED_VERSION = 2
 
 def get_authority_public_key() -> bytes:
     """Get authority public key for connecting to the server."""
@@ -88,8 +92,8 @@ def create_setup_connection_message(host: str, port: int) -> Optional[Sv2Message
         
         setup_connection = SetupConnection(
             protocol=sv2_common_messages_constants().sv2_mining_protocol_discriminant,
-            min_version=2,        # Minimum protocol version  
-            max_version=2,        # Maximum protocol version
+            min_version=SUPPORTED_VERSION,
+            max_version=SUPPORTED_VERSION,
             flags=0,              # Protocol flags
             endpoint_host=host,
             endpoint_port=port,
@@ -120,9 +124,11 @@ def create_setup_connection_message(host: str, port: int) -> Optional[Sv2Message
             print(f"✗ Failed to create SetupConnection message: {e}")
         return None
 
-def send_and_receive_messages(client_socket: socket.socket, initiator: Sv2CodecState):
+def send_and_receive_messages(client_socket: socket.socket, initiator: Sv2CodecState) -> bool:
     """
     Send a SetupConnection message to the server and handle the response.
+    
+    Returns True if the connection is set up, False otherwise.
     """
     encoder = Sv2Encoder()
     decoder = Sv2Decoder()
@@ -130,13 +136,14 @@ def send_and_receive_messages(client_socket: socket.socket, initiator: Sv2CodecS
     
     # Buffer to accumulate incoming data
     data_buffer = bytearray()
+    message_count = 0
     
     try:
         # Create and send SetupConnection message
         setup_message = create_setup_connection_message(*client_socket.getpeername())
         if not setup_message:
             print("✗ Failed to create SetupConnection message")
-            return
+            return False
         
         print("\n--- Encoding and Sending Message ---")
         try:
@@ -149,10 +156,9 @@ def send_and_receive_messages(client_socket: socket.socket, initiator: Sv2CodecS
             
         except Exception as e:
             print(f"✗ Failed to encode/send message: {e}")
-            return
+            return False
         
         print("\n--- Listening for Server Responses ---")
-        message_count = 0
         
         while True:
             try:
@@ -173,7 +179,7 @@ def send_and_receive_messages(client_socket: socket.socket, initiator: Sv2CodecS
                             more_data = client_socket.recv(buffer_size - len(data))
                             if not more_data:
                                 print("✗ Server closed connection while reading")
-                                return
+                                return False
                             data += more_data
 
                     # Try to decode with the exact amount of data
@@ -195,16 +201,31 @@ def send_and_receive_messages(client_socket: socket.socket, initiator: Sv2CodecS
                             print(f"Used Version: {success_response.used_version}")
                             print(f"Flags: {success_response.flags}")
                             
+                            if success_response.used_version != SUPPORTED_VERSION:
+                                print("✗ Server chose a version this client did not offer")
+                                return False
+                            
+                            # The flags are what the server requires, and a client that goes on has to
+                            # honour them: no version rolling with REQUIRES_FIXED_VERSION (bit 0), no
+                            # standard channels with REQUIRES_EXTENDED_CHANNELS (bit 1). This client
+                            # stops here and does neither.
+                            
                             print("\n✅ Connection setup completed successfully!")
                             print("Client-server communication established")
                             
                             # After successful setup, we could send more messages or exit
                             # For this example, we'll exit after receiving the success response
                             print("🏁 Example completed - connection established")
-                            return
+                            return True
+                            
+                        elif decoded_response.is_SETUP_CONNECTION_ERROR():
+                            error_response = decoded_response.message
+                            print(f"✗ Server refused the connection: {error_response.error_code} (flags: {error_response.flags})")
+                            return False
                             
                         else:
-                            print(f"📨 Received message type: {type(decoded_response).__name__}")
+                            print(f"✗ Expected the answer to SetupConnection, got: {type(decoded_response).__name__}")
+                            return False
                             
                     except Exception as e:
                         # Check if it's a MissingBytes error
@@ -224,7 +245,7 @@ def send_and_receive_messages(client_socket: socket.socket, initiator: Sv2CodecS
                         # If this succeeds, we have a message (shouldn't happen on first call)
                         message_count += 1
                         print(f"\n--- Response #{message_count} Decoded (unexpected) ---")
-                        # Handle the message as above...
+                        return False
                     except Exception as e:
                         # Check if it's a MissingBytes error
                         error_type = type(e).__name__
@@ -246,6 +267,8 @@ def send_and_receive_messages(client_socket: socket.socket, initiator: Sv2CodecS
         
     finally:
         print(f"📊 Total responses received: {message_count}")
+    
+    return False
 
 def connect_to_server(host: str = "127.0.0.1", port: int = 34254) -> bool:
     """
@@ -273,7 +296,8 @@ def connect_to_server(host: str = "127.0.0.1", port: int = 34254) -> bool:
         # Perform handshake
         if perform_handshake(client_socket, initiator):
             # Send messages and handle responses after successful handshake
-            send_and_receive_messages(client_socket, initiator)
+            if not send_and_receive_messages(client_socket, initiator):
+                return False
         else:
             print("✗ Handshake failed, closing connection")
             return False
@@ -343,11 +367,13 @@ def main():
             print("1. Make sure server_example.py is running")
             print("2. Check that port 34254 is available")
             print("3. Verify network connectivity")
+            sys.exit(1)
             
     except KeyboardInterrupt:
         print("\n\n⚠ Client interrupted by user")
     except Exception as e:
         print(f"\n✗ Unexpected error: {e}")
+        sys.exit(1)
 
 if __name__ == "__main__":
     main()

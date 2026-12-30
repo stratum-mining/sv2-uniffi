@@ -3,7 +3,7 @@
 //  1. connects to a Stratum V2 server
 //  2. performs the Noise_NX handshake as initiator
 //  3. sends a SetupConnection message
-//  4. receives and prints the response
+//  4. checks whether the server accepted it
 //
 // Run the server example first, then run this client to see the complete flow.
 package main
@@ -23,6 +23,9 @@ import (
 // responderFrameSize is the size of the second handshake frame: the responder's
 // ephemeral key, its encrypted static key and the encrypted certificate.
 const responderFrameSize = 234
+
+// supportedVersion is the protocol version this client speaks.
+const supportedVersion = 2
 
 // The authority public key of the SRI examples, which the server example signs
 // its certificate with.
@@ -70,8 +73,8 @@ func run(addr string) error {
 	setupConnection := sv2.Sv2MessageSetupConnection{
 		Message: sv2.SetupConnection{
 			Protocol:        sv2.Sv2CommonMessagesConstants().Sv2MiningProtocolDiscriminant,
-			MinVersion:      2,
-			MaxVersion:      2,
+			MinVersion:      supportedVersion,
+			MaxVersion:      supportedVersion,
 			Flags:           0,
 			EndpointHost:    server.IP.String(),
 			EndpointPort:    uint16(server.Port),
@@ -90,17 +93,27 @@ func run(addr string) error {
 	}
 	log.Printf("sent SetupConnection (%d bytes)", len(frame))
 
-	for {
-		message, err := readMessage(conn, decoder, initiator)
-		if err != nil {
-			return fmt.Errorf("read response: %w", err)
+	message, err := readMessage(conn, decoder, initiator)
+	if err != nil {
+		return fmt.Errorf("read response: %w", err)
+	}
+	switch answer := message.(type) {
+	case sv2.Sv2MessageSetupConnectionSuccess:
+		log.Printf("received SetupConnectionSuccess: used_version=%d flags=%d",
+			answer.Message.UsedVersion, answer.Message.Flags)
+		if answer.Message.UsedVersion != supportedVersion {
+			return errors.New("server chose a version this client did not offer")
 		}
-		if success, ok := message.(sv2.Sv2MessageSetupConnectionSuccess); ok {
-			log.Printf("received SetupConnectionSuccess: used_version=%d flags=%d",
-				success.Message.UsedVersion, success.Message.Flags)
-			return nil
-		}
-		log.Printf("received message of type %T", message)
+		// The flags are what the server requires, and a client that goes on has
+		// to honour them: no version rolling with REQUIRES_FIXED_VERSION (bit 0),
+		// no standard channels with REQUIRES_EXTENDED_CHANNELS (bit 1). This
+		// client stops here and does neither.
+		return nil
+	case sv2.Sv2MessageSetupConnectionError:
+		return fmt.Errorf("server refused the connection: %s (flags=%d)",
+			answer.Message.ErrorCode, answer.Message.Flags)
+	default:
+		return fmt.Errorf("expected the answer to SetupConnection, got %T", message)
 	}
 }
 
