@@ -38,7 +38,6 @@ namespace {
 
 constexpr const char *DEFAULT_HOST = "0.0.0.0";
 constexpr std::uint16_t DEFAULT_PORT = 34254;
-constexpr std::size_t HANDSHAKE_INITIATOR_FRAME_SIZE = 64;
 constexpr int LISTEN_BACKLOG = 5;
 
 // The protocol version this server speaks.
@@ -108,7 +107,7 @@ bool perform_handshake(
         std::cout << "Step 1: Waiting for initiator's ephemeral public key..." << std::endl;
         const auto step_0_data = recv_exact(
             client_socket.fd(),
-            HANDSHAKE_INITIATOR_FRAME_SIZE
+            sv2::sv2_codec_constants().responder_expected_message_size
         );
 
         std::cout << "✓ Received step 0 frame: " << step_0_data.size() << " bytes" << std::endl;

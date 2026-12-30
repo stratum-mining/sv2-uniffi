@@ -22,6 +22,7 @@ from sv2 import (
     Sv2Message,
     SetupConnection,
     CoinbaseOutputConstraints,
+    sv2_codec_constants,
     sv2_common_messages_constants,
 )
 
@@ -136,6 +137,16 @@ def get_authority_public_key() -> bytes:
             print("  Please enter a valid base58 encoded authority public key.")
             continue
 
+def recv_exact(sock: socket.socket, size: int) -> bytes:
+    """Read exactly size bytes. A single recv may return only the first of them."""
+    data = b""
+    while len(data) < size:
+        chunk = sock.recv(size - len(data))
+        if not chunk:
+            raise ConnectionError("peer closed the connection while reading")
+        data += chunk
+    return data
+
 def perform_handshake(client_socket: socket.socket, initiator: Sv2CodecState) -> bool:
     """
     Perform the 3-step Noise_NX handshake as initiator.
@@ -155,12 +166,10 @@ def perform_handshake(client_socket: socket.socket, initiator: Sv2CodecState) ->
         
         # Step 1: Receive responder's response
         print("Step 1: Waiting for responder's response...")
-        step_1_data = client_socket.recv(4096)  # Receive responder's frame
+        step_1_data = recv_exact(
+            client_socket, sv2_codec_constants().initiator_sent_expected_message_size
+        )
         
-        if not step_1_data:
-            print("✗ No response received from responder")
-            return False
-            
         print(f"✓ Received step 1 response: {len(step_1_data)} bytes")
         print(f"  Response includes: ephemeral key + encrypted static key + signature")
         

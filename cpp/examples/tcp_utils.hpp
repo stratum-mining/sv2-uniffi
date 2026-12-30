@@ -162,29 +162,6 @@ inline void send_all(int fd, const std::vector<std::uint8_t> &data) {
     }
 }
 
-inline std::vector<std::uint8_t> recv_some(int fd, std::size_t max_size) {
-    std::vector<std::uint8_t> buffer(max_size);
-
-    while (true) {
-        const auto received = ::recv(fd, buffer.data(), buffer.size(), 0);
-
-        if (received < 0) {
-            if (errno == EINTR) {
-                continue;
-            }
-
-            throw std::runtime_error(socket_error_message("Failed to receive data"));
-        }
-
-        if (received == 0) {
-            throw std::runtime_error("Peer closed the connection");
-        }
-
-        buffer.resize(static_cast<std::size_t>(received));
-        return buffer;
-    }
-}
-
 inline std::vector<std::uint8_t> recv_exact(int fd, std::size_t size) {
     std::vector<std::uint8_t> buffer(size);
     std::size_t total_received = 0;

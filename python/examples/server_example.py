@@ -28,6 +28,7 @@ from sv2 import (
     SetupConnection,
     SetupConnectionError,
     SetupConnectionSuccess,
+    sv2_codec_constants,
     sv2_common_messages_constants,
     sv2_has_requires_std_job,
     sv2_has_version_rolling,
@@ -55,6 +56,16 @@ def get_authority_keypair() -> tuple[bytes, bytes]:
     
     return authority_pub_key, authority_priv_key
 
+def recv_exact(sock: socket.socket, size: int) -> bytes:
+    """Read exactly size bytes. A single recv may return only the first of them."""
+    data = b""
+    while len(data) < size:
+        chunk = sock.recv(size - len(data))
+        if not chunk:
+            raise ConnectionError("peer closed the connection while reading")
+        data += chunk
+    return data
+
 def perform_handshake(client_socket: socket.socket, responder: Sv2CodecState) -> bool:
     """
     Perform the 3-step Noise_NX handshake as responder.
@@ -64,14 +75,10 @@ def perform_handshake(client_socket: socket.socket, responder: Sv2CodecState) ->
     try:
         print("--- Starting Handshake as Responder ---")
         
-        # Step 1: Receive initiator's ephemeral public key (64 bytes)
+        # Step 1: Receive initiator's ephemeral public key
         print("Step 1: Waiting for initiator's ephemeral public key...")
-        step_0_data = client_socket.recv(64)
+        step_0_data = recv_exact(client_socket, sv2_codec_constants().responder_expected_message_size)
         
-        if len(step_0_data) != 64:
-            print(f"✗ Expected 64 bytes for step 0, got {len(step_0_data)}")
-            return False
-            
         print(f"✓ Received step 0 frame: {len(step_0_data)} bytes")
         print(f"  Ephemeral key: {step_0_data.hex()[:32]}...")
         

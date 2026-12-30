@@ -20,10 +20,6 @@ import (
 	"github.com/stratum-mining/sv2-uniffi/go/sv2"
 )
 
-// responderFrameSize is the size of the second handshake frame: the responder's
-// ephemeral key, its encrypted static key and the encrypted certificate.
-const responderFrameSize = 234
-
 // supportedVersion is the protocol version this client speaks.
 const supportedVersion = 2
 
@@ -129,7 +125,7 @@ func performHandshake(conn net.Conn, initiator *sv2.Sv2CodecState) error {
 		return fmt.Errorf("send initiator frame: %w", err)
 	}
 
-	responderFrame := make([]byte, responderFrameSize)
+	responderFrame := make([]byte, sv2.Sv2CodecConstants().InitiatorSentExpectedMessageSize)
 	if _, err := io.ReadFull(conn, responderFrame); err != nil {
 		return fmt.Errorf("read responder frame: %w", err)
 	}

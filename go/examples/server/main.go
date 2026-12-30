@@ -21,10 +21,6 @@ import (
 	"github.com/stratum-mining/sv2-uniffi/go/sv2"
 )
 
-// initiatorFrameSize is the size of the first handshake frame: the initiator's
-// ElligatorSwift-encoded ephemeral public key.
-const initiatorFrameSize = 64
-
 // certValiditySecs is how long the certificate signed during the handshake is valid.
 const certValiditySecs = 86400
 
@@ -119,7 +115,7 @@ func handleClient(conn net.Conn) error {
 // initiator's frame and answers with its own, which completes the handshake on
 // this side.
 func performHandshake(conn net.Conn, responder *sv2.Sv2CodecState) error {
-	initiatorFrame := make([]byte, initiatorFrameSize)
+	initiatorFrame := make([]byte, sv2.Sv2CodecConstants().ResponderExpectedMessageSize)
 	if _, err := io.ReadFull(conn, initiatorFrame); err != nil {
 		return fmt.Errorf("read initiator frame: %w", err)
 	}

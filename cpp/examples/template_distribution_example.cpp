@@ -30,7 +30,6 @@ namespace {
 
 constexpr const char *DEFAULT_HOST = "127.0.0.1";
 constexpr std::uint16_t DEFAULT_TEMPLATE_DISTRIBUTION_PORT = 8442;
-constexpr std::size_t HANDSHAKE_RESPONSE_BUFFER_SIZE = 4096;
 
 // The protocol version this client speaks.
 constexpr std::uint16_t SUPPORTED_VERSION = 2;
@@ -38,7 +37,6 @@ constexpr std::uint16_t SUPPORTED_VERSION = 2;
 using sv2cpp::example::tcp::TcpSocket;
 using sv2cpp::example::tcp::connect_tcp;
 using sv2cpp::example::tcp::recv_exact;
-using sv2cpp::example::tcp::recv_some;
 using sv2cpp::example::tcp::send_all;
 
 std::string get_server_ip() {
@@ -240,9 +238,9 @@ bool perform_handshake(
 
         // Step 1: Receive responder's response.
         std::cout << "Step 1: Waiting for responder's response..." << std::endl;
-        const auto step_1_data = recv_some(
+        const auto step_1_data = recv_exact(
             client_socket.fd(),
-            HANDSHAKE_RESPONSE_BUFFER_SIZE
+            sv2::sv2_codec_constants().initiator_sent_expected_message_size
         );
 
         std::cout << "Received step 1 response: " << step_1_data.size() << " bytes" << std::endl;
