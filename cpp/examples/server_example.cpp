@@ -347,6 +347,9 @@ void handle_messages(
     std::size_t message_count = 0;
 
     try {
+        // This example never gives up on a silent client. A server SHOULD close a
+        // connection that opens no channel within a reasonable period (section
+        // 5.3.2 of the specification).
         while (!shutdown_requested) {
             const auto decoded_message = decode_next_message(
                 client_socket,

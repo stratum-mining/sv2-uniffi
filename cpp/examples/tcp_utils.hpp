@@ -162,6 +162,8 @@ inline void send_all(int fd, const std::vector<std::uint8_t> &data) {
     }
 }
 
+// Waits for as long as the peer is silent. An application needs a time limit, such
+// as SO_RCVTIMEO.
 inline std::vector<std::uint8_t> recv_exact(int fd, std::size_t size) {
     std::vector<std::uint8_t> buffer(size);
     std::size_t total_received = 0;

@@ -42,7 +42,7 @@ SUPPORTED_VERSION = 2
 
 def get_authority_keypair() -> tuple[bytes, bytes]:
     """Get authority keypair for the server."""
-    # Use actual Stratum v2 keys (base58 encoded) - matching the example.py
+    # The authority key pair of the SRI examples, base58 encoded. Never use it outside of them.
     authority_pub_key_b58 = "9auqWEzQDVyd2oe1JVGFLMLHZtCo2FFqZwtKA5gd9xbuEu7PH72"
     authority_priv_key_b58 = "mkDLTBBRxdBv998612qipDYoTK3YUrqLe8uWw7gu3iXbSrn2n"
     
@@ -118,6 +118,8 @@ def handle_messages(client_socket: socket.socket, responder: Sv2CodecState):
     try:
         message_count = 0
         
+        # This example never gives up on a silent client. A server SHOULD close a connection that
+        # opens no channel within a reasonable period (section 5.3.2 of the specification).
         while True:
             try:
                 # Get the size of buffer that needs to be filled
