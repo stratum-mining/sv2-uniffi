@@ -23,6 +23,7 @@ from sv2 import (
     Sv2Encoder,
     Sv2Message,
     SetupConnection,
+    sv2_codec_constants,
     sv2_common_messages_constants,
 )
 
@@ -39,6 +40,16 @@ def get_authority_public_key() -> bytes:
     authority_pub_key = pub_key_full[2:34]   # Skip 2-byte version prefix
     
     return authority_pub_key
+
+def recv_exact(sock: socket.socket, size: int) -> bytes:
+    """Read exactly size bytes. A single recv may return only the first of them."""
+    data = b""
+    while len(data) < size:
+        chunk = sock.recv(size - len(data))
+        if not chunk:
+            raise ConnectionError("peer closed the connection while reading")
+        data += chunk
+    return data
 
 def perform_handshake(client_socket: socket.socket, initiator: Sv2CodecState) -> bool:
     """
@@ -59,12 +70,10 @@ def perform_handshake(client_socket: socket.socket, initiator: Sv2CodecState) ->
         
         # Step 1: Receive responder's response
         print("Step 1: Waiting for responder's response...")
-        step_1_data = client_socket.recv(4096)  # Receive responder's frame
+        step_1_data = recv_exact(
+            client_socket, sv2_codec_constants().initiator_sent_expected_message_size
+        )
         
-        if not step_1_data:
-            print("✗ No response received from responder")
-            return False
-            
         print(f"✓ Received step 1 response: {len(step_1_data)} bytes")
         print(f"  Response includes: ephemeral key + encrypted static key + signature")
         
