@@ -12,6 +12,7 @@ This example demonstrates how to create a TCP client that:
 """
 
 import socket
+import sys
 import base58
 
 from sv2 import (
@@ -23,6 +24,9 @@ from sv2 import (
     CoinbaseOutputConstraints,
     sv2_common_messages_constants,
 )
+
+# The protocol version this client speaks.
+SUPPORTED_VERSION = 2
 
 def get_server_ip() -> str:
     """Get template distribution server IP address from user input."""
@@ -184,8 +188,8 @@ def create_setup_connection_message(host: str, port: int):
         
         setup_connection = SetupConnection(
             protocol=sv2_common_messages_constants().sv2_template_distribution_protocol_discriminant,
-            min_version=2,
-            max_version=2,
+            min_version=SUPPORTED_VERSION,
+            max_version=SUPPORTED_VERSION,
             flags=0,
             endpoint_host=host,
             endpoint_port=port,
@@ -224,9 +228,11 @@ def create_coinbase_output_constraints_message():
         print(f"✗ Failed to create CoinbaseOutputConstraints message: {e}")
         return None
 
-def send_setup_connection_and_coinbase_output_constraints_messages(client_socket: socket.socket, initiator: Sv2CodecState, encoder: Sv2Encoder, decoder: Sv2Decoder):
+def send_setup_connection_and_coinbase_output_constraints_messages(client_socket: socket.socket, initiator: Sv2CodecState, encoder: Sv2Encoder, decoder: Sv2Decoder) -> bool:
     """
     Send SetupConnection message first, then CoinbaseOutputConstraints message.
+
+    Returns True if the server accepted the connection and both were sent, False otherwise.
     """
     print("\n--- Message Exchange Phase ---")
     
@@ -235,7 +241,7 @@ def send_setup_connection_and_coinbase_output_constraints_messages(client_socket
         setup_message = create_setup_connection_message(*client_socket.getpeername())
         if not setup_message:
             print("✗ Failed to create SetupConnection message")
-            return
+            return False
         
         print("\n--- Encoding and Sending SetupConnection ---")
         try:
@@ -254,7 +260,7 @@ def send_setup_connection_and_coinbase_output_constraints_messages(client_socket
             
         except Exception as e:
             print(f"✗ Failed to encode/send SetupConnection message: {e}")
-            return
+            return False
         
         # Wait for SetupConnectionSuccess response
         print("\n--- Waiting for SetupConnectionSuccess Response ---")
@@ -269,7 +275,7 @@ def send_setup_connection_and_coinbase_output_constraints_messages(client_socket
                     
                     if not response_data:
                         print("⚠ No response received for SetupConnection")
-                        return
+                        return False
                     
                     if len(response_data) != buffer_size:
                         # For TCP, we might get partial data, so we need to keep reading
@@ -277,7 +283,7 @@ def send_setup_connection_and_coinbase_output_constraints_messages(client_socket
                             more_data = client_socket.recv(buffer_size - len(response_data))
                             if not more_data:
                                 print("⚠ Connection closed while reading response")
-                                return
+                                return False
                             response_data += more_data
                     
                     print(f"✓ Received response: {len(response_data)} bytes")
@@ -287,13 +293,21 @@ def send_setup_connection_and_coinbase_output_constraints_messages(client_socket
                     try:
                         decoded_response = decoder.try_decode(response_data, initiator)
                         if decoded_response.is_setup_connection_success():
+                            if decoded_response.message.used_version != SUPPORTED_VERSION:
+                                print("✗ Server chose a version this client did not offer")
+                                return False
+                            # A client also has to honour the flags of this answer, but Template
+                            # Distribution does not define any yet.
                             print("✓ Received SetupConnectionSuccess!")
                             break
+                        elif decoded_response.is_SETUP_CONNECTION_ERROR():
+                            print(f"✗ Server refused the connection: {decoded_response.message.error_code}")
+                            return False
                         else:
                             print(f"⚠ Received unexpected response: {type(decoded_response).__name__}")
                             print(f"  Response details: {decoded_response}")
                             # Don't continue if we didn't get the expected response
-                            return
+                            return False
                         
                     except Exception as e:
                         # Check if it's a MissingBytes error
@@ -306,15 +320,15 @@ def send_setup_connection_and_coinbase_output_constraints_messages(client_socket
                         else:
                             print(f"⚠ Error decoding response: {e}")
                             print(f"  Raw response data: {response_data.hex()}")
-                            return
+                            return False
                             
                 else:
                     # If buffer_size is 0, try calling try_decode with empty data to trigger buffer_size calculation
                     try:
                         decoded_response = decoder.try_decode(bytes(), initiator)
                         # If this succeeds, we have a message (shouldn't happen on first call)
-                        print("✓ Received response (unexpected initial success)")
-                        break
+                        print(f"⚠ Received unexpected response: {type(decoded_response).__name__}")
+                        return False
                     except Exception as e:
                         # Check if it's a MissingBytes error
                         error_type = type(e).__name__
@@ -325,17 +339,17 @@ def send_setup_connection_and_coinbase_output_constraints_messages(client_socket
                             continue
                         else:
                             print(f"⚠ Error on initial decode: {e}")
-                            return
+                            return False
                 
         except Exception as e:
             print(f"⚠ Error receiving SetupConnection response: {e}")
-            return
+            return False
         
         # Step 2: Create and send CoinbaseOutputConstraints message
         constraints_message = create_coinbase_output_constraints_message()
         if not constraints_message:
             print("✗ Failed to create CoinbaseOutputConstraints message")
-            return
+            return False
         
         print("\n--- Encoding and Sending CoinbaseOutputConstraints ---")
         try:
@@ -355,10 +369,13 @@ def send_setup_connection_and_coinbase_output_constraints_messages(client_socket
             print(f"✗ Failed to encode/send CoinbaseOutputConstraints message: {e}")
             import traceback
             traceback.print_exc()
-            return
+            return False
+        
+        return True
         
     except Exception as e:
         print(f"✗ Error in message exchange: {e}")
+        return False
 
 def listen_for_messages(client_socket: socket.socket, initiator: Sv2CodecState, decoder: Sv2Decoder):
     """
@@ -526,7 +543,8 @@ def connect_to_server(host: str = "127.0.0.1", port: int = 8442) -> bool:
         # Perform handshake
         if perform_handshake(client_socket, initiator):
             # Send SetupConnection and CoinbaseOutputConstraints messages after successful handshake
-            send_setup_connection_and_coinbase_output_constraints_messages(client_socket, initiator, encoder, decoder)
+            if not send_setup_connection_and_coinbase_output_constraints_messages(client_socket, initiator, encoder, decoder):
+                return False
             
             # Start listening for messages from server using the same decoder
             listen_for_messages(client_socket, initiator, decoder)
@@ -569,6 +587,7 @@ def main():
         else:
             print("\n✗ Template Distribution Example failed")
             print("Make sure the Template Distribution Server is running and the authority public key is correct.")
+            sys.exit(1)
             
     except KeyboardInterrupt:
         print("\n\n🛑 Example interrupted by user")
@@ -577,6 +596,7 @@ def main():
         print(f"\n\n✗ Unexpected error in example: {e}")
         import traceback
         traceback.print_exc()
+        sys.exit(1)
 
 if __name__ == "__main__":
     main()

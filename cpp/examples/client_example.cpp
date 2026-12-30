@@ -32,6 +32,9 @@ constexpr const char *DEFAULT_HOST = "127.0.0.1";
 constexpr std::uint16_t DEFAULT_PORT = 34254;
 constexpr std::size_t HANDSHAKE_RESPONSE_BUFFER_SIZE = 4096;
 
+// The protocol version this client speaks.
+constexpr std::uint16_t SUPPORTED_VERSION = 2;
+
 using sv2cpp::example::tcp::TcpSocket;
 using sv2cpp::example::tcp::connect_tcp;
 using sv2cpp::example::tcp::recv_exact;
@@ -89,8 +92,8 @@ std::optional<sv2::Sv2Message> create_setup_connection_message(
 
         auto setup_connection = sv2::SetupConnection{
             .protocol = sv2::sv2_common_messages_constants().sv2_mining_protocol_discriminant,
-            .min_version = 2,
-            .max_version = 2,
+            .min_version = SUPPORTED_VERSION,
+            .max_version = SUPPORTED_VERSION,
             .flags = 0,
             .endpoint_host = host,
             .endpoint_port = port,
@@ -166,7 +169,8 @@ std::optional<sv2::Sv2Message> decode_next_message(
     }
 }
 
-void send_and_receive_messages(
+// Returns true if the connection is set up.
+bool send_and_receive_messages(
     TcpSocket &client_socket,
     const std::shared_ptr<sv2::Sv2CodecState> &initiator,
     const std::string &host,
@@ -192,7 +196,7 @@ void send_and_receive_messages(
 
         if (!setup_message.has_value()) {
             std::cout << "✗ Failed to create SetupConnection message" << std::endl;
-            return;
+            return false;
         }
 
         std::cout << std::endl;
@@ -240,23 +244,43 @@ void send_and_receive_messages(
                 std::cout << "Used Version: " << success_response.used_version << std::endl;
                 std::cout << "Flags: " << success_response.flags << std::endl;
 
+                if (success_response.used_version != SUPPORTED_VERSION) {
+                    std::cout << "✗ Server chose a version this client did not offer" << std::endl;
+                    return false;
+                }
+
+                // The flags are what the server requires, and a client that goes on
+                // has to honour them: no version rolling with REQUIRES_FIXED_VERSION
+                // (bit 0), no standard channels with REQUIRES_EXTENDED_CHANNELS (bit
+                // 1). This client stops here and does neither.
+
                 std::cout << std::endl;
                 std::cout << "✅ Connection setup completed successfully!" << std::endl;
                 std::cout << "Client-server communication established" << std::endl;
                 std::cout << "🏁 Example completed - connection established" << std::endl;
-                return;
+                return true;
             }
 
-            std::cout
-                << "📨 Received message type: "
-                << sv2cpp::example::message_type_name(*decoded_response)
-                << std::endl;
+            if (std::holds_alternative<sv2::Sv2Message::kSetupConnectionError>(variant)) {
+                const auto &error_response =
+                    std::get<sv2::Sv2Message::kSetupConnectionError>(variant).message;
+
+                std::cout << "✗ Server refused the connection: " << error_response.error_code
+                          << " (flags: " << error_response.flags << ")" << std::endl;
+                return false;
+            }
+
+            std::cout << "✗ Expected the answer to SetupConnection, got: "
+                      << sv2cpp::example::message_type_name(*decoded_response)
+                      << std::endl;
+            return false;
         }
     } catch (const std::exception &error) {
         std::cout << "✗ Error in message exchange: " << error.what() << std::endl;
     }
 
     std::cout << "📊 Total responses received: " << message_count << std::endl;
+    return false;
 }
 
 bool connect_to_server(
@@ -283,7 +307,9 @@ bool connect_to_server(
         std::cout << "✓ Initiator created successfully" << std::endl;
 
         if (perform_handshake(client_socket, initiator)) {
-            send_and_receive_messages(client_socket, initiator, host, port);
+            if (!send_and_receive_messages(client_socket, initiator, host, port)) {
+                return false;
+            }
         } else {
             std::cout << "✗ Handshake failed, closing connection" << std::endl;
             return false;
