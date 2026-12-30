@@ -5,7 +5,7 @@
  * 1. Listens for incoming connections
  * 2. Performs Noise_NX handshake as a responder
  * 3. Receives and decodes Stratum v2 messages
- * 4. Responds with SetupConnectionSuccess to SetupConnection messages
+ * 4. Accepts or refuses each SetupConnection
  * 5. Refuses each request to open a channel, because it has no work to give
  * 6. Prints other messages as they are received
  *
@@ -14,6 +14,7 @@
 
 #include <arpa/inet.h>
 #include <cerrno>
+#include <chrono>
 #include <csignal>
 #include <cstdint>
 #include <cstring>
@@ -39,6 +40,9 @@ constexpr const char *DEFAULT_HOST = "0.0.0.0";
 constexpr std::uint16_t DEFAULT_PORT = 34254;
 constexpr std::size_t HANDSHAKE_INITIATOR_FRAME_SIZE = 64;
 constexpr int LISTEN_BACKLOG = 5;
+
+// The protocol version this server speaks.
+constexpr std::uint16_t SUPPORTED_VERSION = 2;
 
 using sv2cpp::example::tcp::TcpSocket;
 using sv2cpp::example::tcp::recv_exact;
@@ -166,6 +170,65 @@ std::optional<sv2::Sv2Message> decode_next_message(
     }
 }
 
+// Accepts a SetupConnection, or refuses it when the server does not support what
+// it asks for.
+sv2::Sv2Message answer_setup_connection(const sv2::SetupConnection &setup_connection) {
+    const auto constants = sv2::sv2_common_messages_constants();
+    const auto refuse = [](std::uint32_t flags, const std::string &error_code) {
+        std::cout << "✗ Refusing the connection: " << error_code << std::endl;
+        return sv2::Sv2Message(
+            sv2::Sv2Message::kSetupConnectionError{
+                .message = sv2::SetupConnectionError{
+                    .flags = flags,
+                    .error_code = error_code,
+                },
+            }
+        );
+    };
+
+    if (setup_connection.protocol != constants.sv2_mining_protocol_discriminant) {
+        return refuse(0, constants.error_code_setup_connection_unsupported_protocol);
+    }
+
+    // Accepting a connection commits the server to what the client's flags
+    // require, and this server has none of these three features. Once it honours
+    // one, its check and its bit go. The flags are checked before the version:
+    // whatever else is wrong, a client that requires standard jobs has to be told
+    // that there are none.
+    if (sv2::sv2_has_requires_std_job(setup_connection.flags)
+        || sv2::sv2_has_work_selection(setup_connection.flags)
+        || sv2::sv2_has_version_rolling(setup_connection.flags)) {
+        // The error names every flag the server does not support, not only the
+        // ones it was sent: REQUIRES_STANDARD_JOBS is bit 0,
+        // REQUIRES_WORK_SELECTION bit 1 and REQUIRES_VERSION_ROLLING bit 2. The
+        // bindings have no constants for the flag bits:
+        // https://github.com/stratum-mining/stratum/issues/2075
+        return refuse(0b111, constants.error_code_setup_connection_unsupported_feature_flags);
+    }
+
+    const auto used_version = sv2::sv2_setup_connection_get_version(
+        setup_connection,
+        SUPPORTED_VERSION,
+        SUPPORTED_VERSION
+    );
+    if (!used_version.has_value()) {
+        return refuse(0, constants.error_code_setup_connection_protocol_version_mismatch);
+    }
+
+    // The flags of the answer are not the client's: they are what the server
+    // requires in turn. One without standard channels says so with
+    // REQUIRES_EXTENDED_CHANNELS (bit 1). Once it has them, this bit goes,
+    // together with the check for REQUIRES_STANDARD_JOBS.
+    return sv2::Sv2Message(
+        sv2::Sv2Message::kSetupConnectionSuccess{
+            .message = sv2::SetupConnectionSuccess{
+                .used_version = *used_version,
+                .flags = 0b10,
+            },
+        }
+    );
+}
+
 // Answers a request to open a channel. This server has no work to give, so it has
 // room for none. One that has work has to support extended channels.
 sv2::Sv2Message refuse_channel(std::uint32_t request_id) {
@@ -215,24 +278,7 @@ bool handle_decoded_message(
 
         sv2cpp::example::print_setup_connection(setup_connection);
 
-        std::cout << std::endl;
-        std::cout << "--- Creating SetupConnectionSuccess Response ---" << std::endl;
-
-        const auto used_version = setup_connection.max_version;
-        const auto flags = setup_connection.flags;
-
-        answer = sv2::Sv2Message(
-            sv2::Sv2Message::kSetupConnectionSuccess{
-                .message = sv2::SetupConnectionSuccess{
-                    .used_version = used_version,
-                    .flags = flags,
-                },
-            }
-        );
-
-        std::cout << "✓ Created SetupConnectionSuccess:" << std::endl;
-        std::cout << "  - Used Version: " << used_version << std::endl;
-        std::cout << "  - Flags: " << flags << std::endl;
+        answer = answer_setup_connection(setup_connection);
     } else {
         std::cout
             << "📨 Received message #"
@@ -269,6 +315,14 @@ bool handle_decoded_message(
         << "  Response data: "
         << sv2cpp::example::shortened_hex(encoded_response, 32)
         << std::endl;
+
+    if (std::holds_alternative<sv2::Sv2Message::kSetupConnectionError>(answer->get_variant())) {
+        // Closing with bytes of the client left unread resets the connection, so
+        // the refusal gets a second to arrive first. One that takes longer can
+        // still be lost.
+        std::this_thread::sleep_for(std::chrono::seconds(1));
+        return false;
+    }
 
     return true;
 }
