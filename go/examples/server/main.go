@@ -3,7 +3,7 @@
 //  1. listens for TCP connections
 //  2. performs the Noise_NX handshake as responder
 //  3. receives and decodes Stratum V2 messages
-//  4. answers SetupConnection with SetupConnectionSuccess
+//  4. accepts or refuses each SetupConnection
 //  5. refuses each request to open a channel, because it has no work to give
 //
 // Run it, then run the client example to see the complete flow.
@@ -16,6 +16,7 @@ import (
 	"io"
 	"log"
 	"net"
+	"time"
 
 	"github.com/stratum-mining/sv2-uniffi/go/sv2"
 )
@@ -26,6 +27,9 @@ const initiatorFrameSize = 64
 
 // certValiditySecs is how long the certificate signed during the handshake is valid.
 const certValiditySecs = 86400
+
+// supportedVersion is the protocol version this server speaks.
+const supportedVersion = 2
 
 // The authority key pair of the SRI examples. Never use it outside of them.
 var (
@@ -71,7 +75,7 @@ func main() {
 }
 
 // handleClient runs the handshake and then answers messages until the client
-// disconnects or sends a message out of order.
+// disconnects, is refused or sends a message out of order.
 func handleClient(conn net.Conn) error {
 	// Signing the certificate here keeps the example short: a server outside
 	// development holds a static key and a certificate issued elsewhere, see
@@ -153,6 +157,53 @@ func readMessage(conn net.Conn, decoder *sv2.Sv2Decoder, state *sv2.Sv2CodecStat
 	}
 }
 
+// answerSetupConnection accepts a SetupConnection, or refuses it when the
+// server does not support what it asks for.
+func answerSetupConnection(request sv2.SetupConnection) (sv2.Sv2Message, error) {
+	constants := sv2.Sv2CommonMessagesConstants()
+	refuse := func(flags uint32, errorCode string) (sv2.Sv2Message, error) {
+		return sv2.Sv2MessageSetupConnectionError{
+			Message: sv2.SetupConnectionError{Flags: flags, ErrorCode: errorCode},
+		}, nil
+	}
+
+	if request.Protocol != constants.Sv2MiningProtocolDiscriminant {
+		return refuse(0, constants.ErrorCodeSetupConnectionUnsupportedProtocol)
+	}
+
+	// Accepting a connection commits the server to what the client's flags
+	// require, and this server has none of these three features. Once it honours
+	// one, its check and its bit go. The flags are checked before the version:
+	// whatever else is wrong, a client that requires standard jobs has to be told
+	// that there are none.
+	if sv2.Sv2HasRequiresStdJob(request.Flags) ||
+		sv2.Sv2HasWorkSelection(request.Flags) ||
+		sv2.Sv2HasVersionRolling(request.Flags) {
+		// The error names every flag the server does not support, not only the
+		// ones it was sent: REQUIRES_STANDARD_JOBS is bit 0,
+		// REQUIRES_WORK_SELECTION bit 1 and REQUIRES_VERSION_ROLLING bit 2. The
+		// bindings have no constants for the flag bits:
+		// https://github.com/stratum-mining/stratum/issues/2075
+		return refuse(0b111, constants.ErrorCodeSetupConnectionUnsupportedFeatureFlags)
+	}
+
+	usedVersion, err := sv2.Sv2SetupConnectionGetVersion(request, supportedVersion, supportedVersion)
+	if err != nil {
+		return nil, err
+	}
+	if usedVersion == nil {
+		return refuse(0, constants.ErrorCodeSetupConnectionProtocolVersionMismatch)
+	}
+
+	// The flags of the answer are not the client's: they are what the server
+	// requires in turn. One without standard channels says so with
+	// REQUIRES_EXTENDED_CHANNELS (bit 1). Once it has them, this bit goes,
+	// together with the check for REQUIRES_STANDARD_JOBS.
+	return sv2.Sv2MessageSetupConnectionSuccess{
+		Message: sv2.SetupConnectionSuccess{UsedVersion: *usedVersion, Flags: 0b10},
+	}, nil
+}
+
 // refuseChannel answers a request to open a channel. This server has no work to
 // give, so it has room for none. One that has work has to support extended
 // channels.
@@ -166,7 +217,8 @@ func refuseChannel(requestID uint32) sv2.Sv2Message {
 }
 
 // handleMessage answers a SetupConnection or a request to open a channel, and
-// prints the type of any other message.
+// prints the type of any other message. It returns an error when the connection
+// has to be closed, which includes refusing it.
 func handleMessage(conn net.Conn, encoder *sv2.Sv2Encoder, responder *sv2.Sv2CodecState, message sv2.Sv2Message) error {
 	var answer sv2.Sv2Message
 	switch message := message.(type) {
@@ -177,11 +229,9 @@ func handleMessage(conn net.Conn, encoder *sv2.Sv2Encoder, responder *sv2.Sv2Cod
 			request.EndpointHost, request.EndpointPort,
 			request.Vendor, request.HardwareVersion, request.Firmware, request.DeviceId)
 
-		answer = sv2.Sv2MessageSetupConnectionSuccess{
-			Message: sv2.SetupConnectionSuccess{
-				UsedVersion: request.MaxVersion,
-				Flags:       request.Flags,
-			},
+		var err error
+		if answer, err = answerSetupConnection(request); err != nil {
+			return fmt.Errorf("answer SetupConnection: %w", err)
 		}
 	case sv2.Sv2MessageOpenStandardMiningChannel:
 		log.Print("received OpenStandardMiningChannel")
@@ -202,5 +252,13 @@ func handleMessage(conn net.Conn, encoder *sv2.Sv2Encoder, responder *sv2.Sv2Cod
 		return fmt.Errorf("send %T: %w", answer, err)
 	}
 	log.Printf("sent %+v", answer)
+
+	if refusal, ok := answer.(sv2.Sv2MessageSetupConnectionError); ok {
+		// Closing with bytes of the client left unread resets the connection, so
+		// the refusal gets a second to arrive first. One that takes longer can
+		// still be lost.
+		time.Sleep(time.Second)
+		return fmt.Errorf("connection refused: %s", refusal.Message.ErrorCode)
+	}
 	return nil
 }

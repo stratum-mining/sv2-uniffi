@@ -6,7 +6,7 @@ This example demonstrates how to create a TCP server that:
 1. Listens for incoming connections
 2. Performs Noise_NX handshake as a responder
 3. Receives and decodes Stratum v2 messages
-4. Responds with SetupConnectionSuccess to SetupConnection messages
+4. Accepts or refuses each SetupConnection
 5. Refuses each request to open a channel, because it has no work to give
 6. Prints other messages as they are received
 
@@ -16,6 +16,7 @@ Run this server, then use a client to connect and send messages.
 import socket
 import base58
 import threading
+import time
 from typing import Optional
 
 from sv2 import (
@@ -24,9 +25,19 @@ from sv2 import (
     Sv2Encoder,
     Sv2Message,
     OpenMiningChannelError,
+    SetupConnection,
+    SetupConnectionError,
     SetupConnectionSuccess,
+    sv2_common_messages_constants,
+    sv2_has_requires_std_job,
+    sv2_has_version_rolling,
+    sv2_has_work_selection,
     sv2_mining_constants,
+    sv2_setup_connection_get_version,
 )
+
+# The protocol version this server speaks.
+SUPPORTED_VERSION = 2
 
 def get_authority_keypair() -> tuple[bytes, bytes]:
     """Get authority keypair for the server."""
@@ -175,6 +186,49 @@ def handle_messages(client_socket: socket.socket, responder: Sv2CodecState):
     finally:
         print(f"📊 Total messages received: {message_count}")
 
+def answer_setup_connection(setup_connection: SetupConnection) -> Sv2Message:
+    """
+    Accept a SetupConnection, or refuse it when the server does not support what it asks for.
+    """
+    constants = sv2_common_messages_constants()
+
+    def refuse(flags: int, error_code: str) -> Sv2Message:
+        return Sv2Message.SETUP_CONNECTION_ERROR(  # type: ignore
+            SetupConnectionError(flags=flags, error_code=error_code)
+        )
+
+    if setup_connection.protocol != constants.sv2_mining_protocol_discriminant:
+        return refuse(0, constants.error_code_setup_connection_unsupported_protocol)
+
+    # Accepting a connection commits the server to what the client's flags require, and this server
+    # has none of these three features. Once it honours one, its check and its bit go. The flags are
+    # checked before the version: whatever else is wrong, a client that requires standard jobs has to
+    # be told that there are none.
+    flags = setup_connection.flags
+    if (
+        sv2_has_requires_std_job(flags)
+        or sv2_has_work_selection(flags)
+        or sv2_has_version_rolling(flags)
+    ):
+        # The error names every flag the server does not support, not only the ones it was sent:
+        # REQUIRES_STANDARD_JOBS is bit 0, REQUIRES_WORK_SELECTION bit 1 and
+        # REQUIRES_VERSION_ROLLING bit 2. The bindings have no constants for the flag bits:
+        # https://github.com/stratum-mining/stratum/issues/2075
+        return refuse(0b111, constants.error_code_setup_connection_unsupported_feature_flags)
+
+    used_version = sv2_setup_connection_get_version(
+        setup_connection, SUPPORTED_VERSION, SUPPORTED_VERSION
+    )
+    if used_version is None:
+        return refuse(0, constants.error_code_setup_connection_protocol_version_mismatch)
+
+    # The flags of the answer are not the client's: they are what the server requires in turn. One
+    # without standard channels says so with REQUIRES_EXTENDED_CHANNELS (bit 1). Once it has them,
+    # this bit goes, together with the check for REQUIRES_STANDARD_JOBS.
+    return Sv2Message.SETUP_CONNECTION_SUCCESS(  # type: ignore
+        SetupConnectionSuccess(used_version=used_version, flags=0b10)
+    )
+
 def refuse_channel(request_id: int) -> Sv2Message:
     """
     Answer a request to open a channel. This server has no work to give, so it has room for none. One
@@ -216,21 +270,7 @@ def handle_decoded_message(decoded_message, encoder, responder, client_socket, m
         print(f"Firmware: {setup_connection.firmware}")
         print(f"Device ID: {setup_connection.device_id}")
         
-        # Create and send SetupConnectionSuccess response
-        print("\n--- Creating SetupConnectionSuccess Response ---")
-        
-        # Use the same version and flags from the received message
-        # For used_version, we'll use the max_version from the client's range
-        used_version = setup_connection.max_version
-        flags = setup_connection.flags
-        
-        setup_success = SetupConnectionSuccess(
-            used_version=used_version,
-            flags=flags
-        )
-        
-        # Wrap in Sv2Message enum
-        answer = Sv2Message.SETUP_CONNECTION_SUCCESS(setup_success)
+        answer = answer_setup_connection(setup_connection)
         
     elif decoded_message.is_OPEN_STANDARD_MINING_CHANNEL() or decoded_message.is_OPEN_EXTENDED_MINING_CHANNEL():
         print("📨 Received a request to open a channel")
@@ -251,6 +291,12 @@ def handle_decoded_message(decoded_message, encoder, responder, client_socket, m
         
     except Exception as e:
         print(f"✗ Failed to encode/send response: {e}")
+        return False
+    
+    if answer.is_SETUP_CONNECTION_ERROR():
+        # Closing with bytes of the client left unread resets the connection, so the refusal gets a
+        # second to arrive first. One that takes longer can still be lost.
+        time.sleep(1)
         return False
     
     return True
