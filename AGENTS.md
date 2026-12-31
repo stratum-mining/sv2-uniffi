@@ -67,6 +67,12 @@ Whenever changing an exported item, update the tests and examples in `python/`, 
 
 A message is exposed through a record, a variant of `Sv2Message`, and both conversions, `sv2_message_to_inner` and `inner_to_sv2_message`. Whenever adding or changing a message, keep the four in step.
 
+## Examples
+
+Applications get written by copying the examples, by coding agents above all, so a mistake in an example reaches the network many times over. In the part of the protocol it shows, an example does what the [specification](https://github.com/stratum-mining/sv2-spec) requires, and it says where it stops. Whenever writing or changing one, read the spec text it rests on, and use the function or the constant the bindings have for it instead of writing it out.
+
+CI runs the scenarios of [`interoperability-tests-sv2`](https://github.com/stratum-mining/interoperability-tests-sv2) against the example server of every language, and then the example clients. Whenever changing one of them, run `scripts/interoperability-tests.sh` with its language: `cpp`, `go` or `python`. A scenario that is *not exercised* has not passed, and a rule without a scenario has not been checked: say so in the PR description. Nothing checks the rest: what a template distribution example does once it is accepted, whether an example says where it stops, and values written out by hand are for the reviewer. The script pins a release of the scenarios, and nothing announces a new one: move to it in the PR that fixes what its scenarios find.
+
 ## Generated files
 
 The bindings and the native libraries copied next to them are generated and ignored by git. Never edit them by hand nor commit them: change the Rust sources and generate them again.

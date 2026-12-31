@@ -30,12 +30,13 @@ namespace {
 
 constexpr const char *DEFAULT_HOST = "127.0.0.1";
 constexpr std::uint16_t DEFAULT_TEMPLATE_DISTRIBUTION_PORT = 8442;
-constexpr std::size_t HANDSHAKE_RESPONSE_BUFFER_SIZE = 4096;
+
+// The protocol version this client speaks.
+constexpr std::uint16_t SUPPORTED_VERSION = 2;
 
 using sv2cpp::example::tcp::TcpSocket;
 using sv2cpp::example::tcp::connect_tcp;
 using sv2cpp::example::tcp::recv_exact;
-using sv2cpp::example::tcp::recv_some;
 using sv2cpp::example::tcp::send_all;
 
 std::string get_server_ip() {
@@ -237,9 +238,9 @@ bool perform_handshake(
 
         // Step 1: Receive responder's response.
         std::cout << "Step 1: Waiting for responder's response..." << std::endl;
-        const auto step_1_data = recv_some(
+        const auto step_1_data = recv_exact(
             client_socket.fd(),
-            HANDSHAKE_RESPONSE_BUFFER_SIZE
+            sv2::sv2_codec_constants().initiator_sent_expected_message_size
         );
 
         std::cout << "Received step 1 response: " << step_1_data.size() << " bytes" << std::endl;
@@ -261,7 +262,7 @@ bool perform_handshake(
     }
 }
 
-sv2::Sv2Message create_setup_connection_message() {
+sv2::Sv2Message create_setup_connection_message(const std::string &host, std::uint16_t port) {
     /*
      * Create a SetupConnection message to send to the server.
      */
@@ -269,12 +270,12 @@ sv2::Sv2Message create_setup_connection_message() {
     std::cout << "--- Creating SetupConnection Message ---" << std::endl;
 
     const auto setup_connection = sv2::SetupConnection{
-        .protocol = 2,
-        .min_version = 2,
-        .max_version = 2,
+        .protocol = sv2::sv2_common_messages_constants().sv2_template_distribution_protocol_discriminant,
+        .min_version = SUPPORTED_VERSION,
+        .max_version = SUPPORTED_VERSION,
         .flags = 0,
-        .endpoint_host = "template-client.example.com",
-        .endpoint_port = 0,
+        .endpoint_host = host,
+        .endpoint_port = port,
         .vendor = "Template Distribution Client",
         .hardware_version = "v1.0.0",
         .firmware = "cpp-template-client-1.0",
@@ -364,7 +365,9 @@ void send_setup_connection_and_coinbase_output_constraints_messages(
     TcpSocket &client_socket,
     const std::shared_ptr<sv2::Sv2CodecState> &initiator,
     sv2::Sv2Encoder &encoder,
-    sv2::Sv2Decoder &decoder
+    sv2::Sv2Decoder &decoder,
+    const std::string &host,
+    std::uint16_t port
 ) {
     /*
      * Send SetupConnection message first, then CoinbaseOutputConstraints.
@@ -373,7 +376,7 @@ void send_setup_connection_and_coinbase_output_constraints_messages(
     std::cout << "--- Message Exchange Phase ---" << std::endl;
 
     // Step 1: Create and send SetupConnection message.
-    const auto setup_message = create_setup_connection_message();
+    const auto setup_message = create_setup_connection_message(host, port);
 
     std::cout << std::endl;
     std::cout << "--- Encoding and Sending SetupConnection ---" << std::endl;
@@ -413,15 +416,27 @@ void send_setup_connection_and_coinbase_output_constraints_messages(
 
         const auto &variant = decoded_response->get_variant();
         if (std::holds_alternative<sv2::Sv2Message::kSetupConnectionSuccess>(variant)) {
+            if (std::get<sv2::Sv2Message::kSetupConnectionSuccess>(variant).message.used_version
+                != SUPPORTED_VERSION) {
+                throw std::runtime_error("Server chose a version this client did not offer");
+            }
+            // A client also has to honour the flags of this answer, but Template
+            // Distribution does not define any yet.
             std::cout << "Received SetupConnectionSuccess!" << std::endl;
             break;
+        }
+        if (std::holds_alternative<sv2::Sv2Message::kSetupConnectionError>(variant)) {
+            throw std::runtime_error(
+                "Server refused the connection: "
+                + std::get<sv2::Sv2Message::kSetupConnectionError>(variant).message.error_code
+            );
         }
 
         std::cout
             << "Received unexpected response: "
             << sv2cpp::example::message_type_name(*decoded_response)
             << std::endl;
-        return;
+        throw std::runtime_error("Server did not accept the connection");
     }
 
     // Step 2: Create and send CoinbaseOutputConstraints message.
@@ -607,7 +622,9 @@ bool connect_to_server(
                 client_socket,
                 initiator,
                 *encoder,
-                *decoder
+                *decoder,
+                host,
+                port
             );
 
             // Start listening for messages from the server using the same

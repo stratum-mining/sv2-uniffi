@@ -53,3 +53,9 @@ jobs:
         run: |
           go build ./...
           GOEXPERIMENT=cgocheck2 go test -race -v ./...
+
+      - name: Run the interoperability tests against the examples
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y capnproto libcapnp-dev
+          scripts/interoperability-tests.sh go
