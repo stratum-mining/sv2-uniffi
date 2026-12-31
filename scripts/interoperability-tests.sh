@@ -10,13 +10,15 @@
 #
 # The server has to pass the scenarios of interoperability-tests-sv2 named below, and
 # no others. The rest are "not exercised", which is not a pass: they need an open
-# channel, and the examples refuse to open one. Then the client has to set up a
+# channel, and only the Python server opens one. Then the client has to set up a
 # connection, and the client of another protocol has to say why it is refused.
 set -eu
 HERE=$(cd "$(dirname "$0")/.." && pwd)
 # A release, so that a new scenario cannot fail a PR that changed nothing.
 VERSION=v0.1.0
 SCENARIOS="C-SC-7 C-SC-8 C-SCS-1 C-SCS-2 M-OEMCS-3 M-OEMCS-6"
+# These need an open channel.
+WITH_CHANNEL="M-OSMCS-1 M-OEMCS-1 M-NMJ-1 M-NMJ-2 M-NEMJ-1 M-NEMJ-2"
 DIR=$HERE/target/interoperability-tests-sv2/$VERSION
 # The authority key of the server examples. They all listen on port 34254.
 KEY=9auqWEzQDVyd2oe1JVGFLMLHZtCo2FFqZwtKA5gd9xbuEu7PH72
@@ -36,6 +38,7 @@ go)
 	REFUSED=
 	;;
 python)
+	SCENARIOS="$SCENARIOS $WITH_CHANNEL"
 	SERVER="python3 examples/server_example.py"
 	CLIENT="python3 examples/client_example.py"
 	REFUSED="python3 examples/template_distribution_example.py"
@@ -103,7 +106,7 @@ for scenario in $(sed -n 's/^  ✓ \([^ ]*\) .*/\1/p' "$DIR/report.txt"); do
 done
 # The release has no scenario for a server that does not answer a request for a
 # standard channel (M-OSMC-3), but the reason another one is not exercised tells.
-grep -q "server refused a standard channel" "$DIR/report.txt" ||
+[ "$1" = python ] || grep -q "server refused a standard channel" "$DIR/report.txt" ||
 	fail "M-OSMC-3: a request for a standard channel was not refused"
 
 # The clients wait forever for a server that is silent, so it has to be a good one.
