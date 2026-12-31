@@ -14,6 +14,10 @@ use crate::{
     messages::{sv2_message_to_inner, Sv2Message},
 };
 
+/// Encoder for the Sv2 frames of a Noise session, the crate's `NoiseEncoder`.
+///
+/// Which message to send, and when, is up to the application. Where to read about that:
+/// <https://github.com/stratum-mining/sv2-uniffi/blob/main/BUILDING_APPS.md>
 #[derive(uniffi::Object)]
 pub struct Sv2Encoder {
     inner: Mutex<InnerNoiseEncoder>,
