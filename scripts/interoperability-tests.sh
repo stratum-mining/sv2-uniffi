@@ -8,17 +8,14 @@
 # Proto compiler and its schemas, capnproto and libcapnp-dev on Debian and Ubuntu.
 # nc tells whether the server listens.
 #
-# The server has to pass the scenarios of interoperability-tests-sv2 named below, and
-# no others. The rest are "not exercised", which is not a pass: they need an open
-# channel, and the Go server refuses to open one. Then the client has to set up a
-# connection, and the client of another protocol has to say why it is refused.
+# The server has to pass every scenario of interoperability-tests-sv2, each named below.
+# Then the client has to set up a connection, and the client of another protocol has to
+# say why it is refused.
 set -eu
 HERE=$(cd "$(dirname "$0")/.." && pwd)
 # A release, so that a new scenario cannot fail a PR that changed nothing.
 VERSION=v0.1.0
-SCENARIOS="C-SC-7 C-SC-8 C-SCS-1 C-SCS-2 M-OEMCS-3 M-OEMCS-6"
-# These need an open channel.
-WITH_CHANNEL="M-OSMCS-1 M-OEMCS-1 M-NMJ-1 M-NMJ-2 M-NEMJ-1 M-NEMJ-2"
+SCENARIOS="C-SC-7 C-SC-8 C-SCS-1 C-SCS-2 M-OSMCS-1 M-OEMCS-1 M-OEMCS-3 M-OEMCS-6 M-NMJ-1 M-NMJ-2 M-NEMJ-1 M-NEMJ-2"
 DIR=$HERE/target/interoperability-tests-sv2/$VERSION
 # The authority key of the server examples. They all listen on port 34254.
 KEY=9auqWEzQDVyd2oe1JVGFLMLHZtCo2FFqZwtKA5gd9xbuEu7PH72
@@ -26,7 +23,6 @@ KEY=9auqWEzQDVyd2oe1JVGFLMLHZtCo2FFqZwtKA5gd9xbuEu7PH72
 # REFUSED is the client of another protocol. Go has none.
 case "${1:-}" in
 cpp)
-	SCENARIOS="$SCENARIOS $WITH_CHANNEL"
 	SERVER=build/sv2cpp_example_server_example
 	CLIENT=build/sv2cpp_example_client_example
 	REFUSED=build/sv2cpp_example_template_distribution_example
@@ -39,7 +35,6 @@ go)
 	REFUSED=
 	;;
 python)
-	SCENARIOS="$SCENARIOS $WITH_CHANNEL"
 	SERVER="python3 examples/server_example.py"
 	CLIENT="python3 examples/client_example.py"
 	REFUSED="python3 examples/template_distribution_example.py"
@@ -105,10 +100,6 @@ for scenario in $(sed -n 's/^  ✓ \([^ ]*\) .*/\1/p' "$DIR/report.txt"); do
 	*) fail "$scenario passes now: add it to SCENARIOS in this script" ;;
 	esac
 done
-# The release has no scenario for a server that does not answer a request for a
-# standard channel (M-OSMC-3), but the reason another one is not exercised tells.
-[ "$1" != go ] || grep -q "server refused a standard channel" "$DIR/report.txt" ||
-	fail "M-OSMC-3: a request for a standard channel was not refused"
 
 # The clients wait forever for a server that is silent, so it has to be a good one.
 # Their exit status is not enough: a client that does not look at the answer ends as
