@@ -8,11 +8,11 @@
 #include <iomanip>
 #include <iostream>
 #include <memory>
-#include <fstream>
 #include <optional>
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <sys/random.h>
 #include <typeinfo>
 #include <variant>
 #include <vector>
@@ -34,7 +34,7 @@ inline const std::vector<uint8_t> &authority_public_key() {
 }
 
 inline const std::vector<uint8_t> &authority_private_key() {
-    // Authority private key bytes used by the SV2 Noise_NX examples.
+    // The authority private key of the SRI examples. Never use it outside of them.
     static const std::vector<uint8_t> key = {
         101, 153, 94, 177, 150, 49, 244, 120,
         164, 111, 250, 92, 241, 229, 69, 9,
@@ -45,15 +45,19 @@ inline const std::vector<uint8_t> &authority_private_key() {
     return key;
 }
 
+// At most 256 bytes from the system's generator. std::random_device may be a deterministic engine,
+// and /dev/urandom cannot be opened by a server that has run out of file descriptors.
+inline std::vector<uint8_t> random_bytes(std::size_t count) {
+    std::vector<uint8_t> bytes(count);
+    if (::getentropy(bytes.data(), bytes.size()) != 0) {
+        throw std::runtime_error("failed to get random bytes from the system");
+    }
+    return bytes;
+}
+
 // 16 bytes for an extranonce allocator, drawn anew for every allocator.
 inline std::vector<uint8_t> random_seed() {
-    // std::random_device may be a deterministic engine, the system's generator is not.
-    std::vector<uint8_t> seed(16);
-    std::ifstream urandom("/dev/urandom", std::ios::binary);
-    if (!urandom.read(reinterpret_cast<char *>(seed.data()), static_cast<std::streamsize>(seed.size()))) {
-        throw std::runtime_error("failed to read /dev/urandom");
-    }
-    return seed;
+    return random_bytes(16);
 }
 
 inline std::vector<uint8_t> repeated_byte(uint8_t value, std::size_t count) {
@@ -141,6 +145,12 @@ inline void print_bytes(
         << shortened_hex(bytes, max_bytes)
         << " (" << bytes.size() << " bytes)"
         << std::endl;
+}
+
+// What an error says, or its type if it says nothing, as the errors of the bindings do.
+inline std::string error_text(const std::exception &error) {
+    const std::string text = error.what();
+    return text.empty() ? typeid(error).name() : text;
 }
 
 inline bool is_missing_bytes_error(const std::exception &error) {

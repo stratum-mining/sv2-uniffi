@@ -50,13 +50,13 @@ go test -race -v ./...
 
 ## Run examples
 
-`examples/server` and `examples/client` are a pair: the server answers the client's `SetupConnection` over a Noise-encrypted TCP connection.
+`examples/server` is a mining server that miners and proxies can connect to: it opens channels, gives out work and checks shares, on block templates it makes up. The public key of its authority is `9auqWEzQDVyd2oe1JVGFLMLHZtCo2FFqZwtKA5gd9xbuEu7PH72`.
 
 ```shell
 go run ./examples/server
 ```
 
-Then, in another terminal:
+`examples/client` sets up a connection to it. In another terminal:
 
 ```shell
 go run ./examples/client
