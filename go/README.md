@@ -2,6 +2,8 @@
 
 Go bindings for the [Stratum V2 Reference Implementation](https://github.com/stratum-mining/stratum).
 
+To build an application on them, start with [BUILDING_APPS.md](../BUILDING_APPS.md).
+
 The bindings are generated with [`uniffi-bindgen-go`](https://github.com/NordSecurity/uniffi-bindgen-go). Go 1.24+ and `cgo` are required.
 
 ## Install generator

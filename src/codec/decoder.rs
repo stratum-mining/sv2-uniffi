@@ -14,6 +14,10 @@ use crate::{
     messages::{inner_to_sv2_message, Sv2Message},
 };
 
+/// Decoder for the Sv2 frames of a Noise session, the crate's `NoiseDecoder`.
+///
+/// What to answer to a message, and when to hang up, is up to the application. Where to read
+/// about that: <https://github.com/stratum-mining/sv2-uniffi/blob/main/BUILDING_APPS.md>
 #[derive(uniffi::Object)]
 pub struct Sv2Decoder {
     inner: Mutex<InnerNoiseDecoder>,
