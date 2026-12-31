@@ -10,7 +10,7 @@
 #
 # The server has to pass the scenarios of interoperability-tests-sv2 named below, and
 # no others. The rest are "not exercised", which is not a pass: they need an open
-# channel, and only the Python server opens one. Then the client has to set up a
+# channel, and the Go server refuses to open one. Then the client has to set up a
 # connection, and the client of another protocol has to say why it is refused.
 set -eu
 HERE=$(cd "$(dirname "$0")/.." && pwd)
@@ -26,6 +26,7 @@ KEY=9auqWEzQDVyd2oe1JVGFLMLHZtCo2FFqZwtKA5gd9xbuEu7PH72
 # REFUSED is the client of another protocol. Go has none.
 case "${1:-}" in
 cpp)
+	SCENARIOS="$SCENARIOS $WITH_CHANNEL"
 	SERVER=build/sv2cpp_example_server_example
 	CLIENT=build/sv2cpp_example_client_example
 	REFUSED=build/sv2cpp_example_template_distribution_example
@@ -106,7 +107,7 @@ for scenario in $(sed -n 's/^  ✓ \([^ ]*\) .*/\1/p' "$DIR/report.txt"); do
 done
 # The release has no scenario for a server that does not answer a request for a
 # standard channel (M-OSMC-3), but the reason another one is not exercised tells.
-[ "$1" = python ] || grep -q "server refused a standard channel" "$DIR/report.txt" ||
+[ "$1" != go ] || grep -q "server refused a standard channel" "$DIR/report.txt" ||
 	fail "M-OSMC-3: a request for a standard channel was not refused"
 
 # The clients wait forever for a server that is silent, so it has to be a good one.

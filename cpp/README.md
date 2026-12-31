@@ -88,4 +88,4 @@ Example binaries are generated with the `sv2cpp_example_` prefix:
 ./build/sv2cpp_example_client_example
 ```
 
-Run `sv2cpp_example_server_example` in one terminal, then run `sv2cpp_example_client_example` in another terminal to see a complete Noise_NX handshake, `SetupConnection`, and `SetupConnectionSuccess` flow.
+`sv2cpp_example_server_example` is a mining server that miners and proxies can connect to: it opens channels, gives out work and checks shares, on block templates it makes up. It listens on `127.0.0.1:34254` unless it is given another IPv4 address and port, and the public key of its authority is `9auqWEzQDVyd2oe1JVGFLMLHZtCo2FFqZwtKA5gd9xbuEu7PH72`. While it runs, `sv2cpp_example_client_example` in another terminal shows a complete Noise_NX handshake, `SetupConnection`, and `SetupConnectionSuccess` flow.
