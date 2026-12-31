@@ -94,10 +94,12 @@ fail() {
 for scenario in $SCENARIOS; do
 	grep -q "^  ✓ $scenario " "$DIR/report.txt" || fail "$scenario did not pass"
 done
-for scenario in $(sed -n 's/^  ✓ \([^ ]*\) .*/\1/p' "$DIR/report.txt"); do
+# A row reads "  ✓ M-NMJ-1 first-message-after-open-is-job", with another mark if it did
+# not pass.
+for scenario in $(sed -n 's/^  [^ ]* \([A-Z][^ :]*\).*/\1/p' "$DIR/report.txt"); do
 	case " $SCENARIOS " in
 	*" $scenario "*) ;;
-	*) fail "$scenario passes now: add it to SCENARIOS in this script" ;;
+	*) fail "$scenario is new: add it to SCENARIOS in this script" ;;
 	esac
 done
 
